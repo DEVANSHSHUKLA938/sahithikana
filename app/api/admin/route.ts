@@ -82,8 +82,22 @@ export async function DELETE(req: Request) {
     }
 
     const { searchParams } = new URL(req.url);
-    const type = searchParams.get("type");
-    const id = searchParams.get("id");
+    let type = searchParams.get("type")?.trim().toLowerCase() || "";
+    let id = searchParams.get("id")?.trim() || "";
+
+    if (!type || !id) {
+      try {
+        const body = (await req.json()) as Record<string, unknown> | null;
+        if (!type && typeof body?.type === "string") {
+          type = body.type.trim().toLowerCase();
+        }
+        if (!id && typeof body?.id === "string") {
+          id = body.id.trim();
+        }
+      } catch {
+        // Ignore empty or non-JSON body when query params are absent
+      }
+    }
 
     if (!type || !id) {
       return NextResponse.json(
