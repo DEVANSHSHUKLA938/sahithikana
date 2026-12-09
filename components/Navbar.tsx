@@ -189,8 +189,8 @@ function NavbarInner() {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-orange-200 bg-white p-6 shadow-xl">
+        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-4 backdrop-blur-xs">
+          <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-orange-200 bg-white p-5 sm:p-6 shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="inline-block rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-700">
@@ -208,13 +208,13 @@ function NavbarInner() {
               <button
                 type="button"
                 onClick={() => setModalOpen(false)}
-                className="rounded-md px-2 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+                className="shrink-0 rounded-md px-2 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="mt-4 grid grid-cols-2 gap-3">
+            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 type="button"
                 onClick={() => handleSelectStandardRole("tenant")}
@@ -266,7 +266,7 @@ function NavbarInner() {
                   ? "एडमिन लॉगिन (Admin PIN / Key)"
                   : "Admin Login (Admin PIN / Key)"}
               </label>
-              <div className="mt-2 flex gap-2">
+              <div className="mt-2 flex flex-col sm:flex-row gap-2">
                 <input
                   id="navbar-admin-pin"
                   type="password"
@@ -290,7 +290,7 @@ function NavbarInner() {
               )}
             </form>
 
-            <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
               {role ? (
                 <button
                   type="button"

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 
 interface AdminOverviewData {
   properties: Record<string, unknown>[];
@@ -15,11 +16,12 @@ export default function AdminControlPage() {
     proofs: [],
   });
   const [loading, setLoading] = useState(true);
+  const [authorized, setAuthorized] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     setLoading(true);
     setErrorMsg("");
     try {
@@ -35,11 +37,16 @@ export default function AdminControlPage() {
       };
 
       if (!res.ok) {
-        setErrorMsg(json.error || `Could not load platform records (${res.status}).`);
+        setAuthorized(false);
+        setErrorMsg(
+          json.error ||
+            "Admin access required. Please unlock Admin role with PIN or valid admin session."
+        );
         setData({ properties: [], tiffins: [], proofs: [] });
         return;
       }
 
+      setAuthorized(true);
       setData({
         properties: Array.isArray(json.properties) ? json.properties : [],
         tiffins: Array.isArray(json.tiffins) ? json.tiffins : [],
@@ -47,15 +54,26 @@ export default function AdminControlPage() {
       });
     } catch (err) {
       console.error("[AdminControlPage] Failed to load overview:", err);
+      setAuthorized(false);
       setErrorMsg("Could not load platform records.");
+      setData({ properties: [], tiffins: [], proofs: [] });
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
     void refresh();
-  }, []);
+
+    const handleRoleChange = () => {
+      void refresh();
+    };
+
+    window.addEventListener("sahithikana-role-change", handleRoleChange);
+    return () => {
+      window.removeEventListener("sahithikana-role-change", handleRoleChange);
+    };
+  }, [refresh]);
 
   async function handleDelete(type: "property" | "tiffin", id: string, label: string) {
     if (!id) return;
@@ -95,129 +113,165 @@ export default function AdminControlPage() {
 
   return (
     <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-      <div className="bg-gradient-to-r from-slate-900 via-teal-900 to-emerald-900 text-white rounded-3xl p-6 sm:p-8 shadow-md">
-        <span className="inline-block text-xs font-extrabold uppercase tracking-wider bg-orange-600 px-3 py-1 rounded-full">
-          Founder & Admin Control Center
-        </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
-          SahiThikana Platform Operations
-        </h1>
-        <p className="text-xs sm:text-sm text-teal-100 mt-1">
-          Monitor and moderate live-video rooms, home-tiffin partners, and Saboot Vault locks.
-        </p>
-
-        <div className="grid grid-cols-3 gap-4 mt-6">
-          <div className="bg-white/10 rounded-2xl p-4">
-            <div className="text-xs text-teal-200">Listed Rooms</div>
-            <div className="text-2xl font-extrabold">{data.properties.length}</div>
-          </div>
-          <div className="bg-white/10 rounded-2xl p-4">
-            <div className="text-xs text-teal-200">Tiffin Kitchens</div>
-            <div className="text-2xl font-extrabold">{data.tiffins.length}</div>
-          </div>
-          <div className="bg-white/10 rounded-2xl p-4">
-            <div className="text-xs text-teal-200">Saboot Vault Locks</div>
-            <div className="text-2xl font-extrabold">{data.proofs.length}</div>
-          </div>
-        </div>
-      </div>
-
-      {notice && (
-        <div className="bg-teal-50 border border-teal-300 text-teal-950 text-xs font-bold px-4 py-3 rounded-2xl">
-          {notice}
-        </div>
-      )}
-
-      {errorMsg && (
-        <div className="bg-red-50 border border-red-300 text-red-900 text-xs font-bold px-4 py-3 rounded-2xl">
-          {errorMsg}
-        </div>
-      )}
-
       {loading ? (
-        <div className="text-center py-8 text-sm font-semibold text-slate-600">
-          Loading platform records...
+        <div className="bg-white border-2 border-slate-200 rounded-3xl p-8 text-center text-sm font-semibold text-slate-600">
+          Verifying admin access and loading platform records...
         </div>
+      ) : !authorized ? (
+        <section className="bg-white border-2 border-orange-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
+          <span className="inline-block text-xs font-extrabold uppercase tracking-wider bg-orange-100 text-orange-800 px-3 py-1 rounded-full">
+            Restricted Area
+          </span>
+          <h1 className="text-2xl font-extrabold text-slate-900">
+            Admin Access Required
+          </h1>
+          <p className="text-sm text-slate-600 max-w-2xl">
+            {errorMsg ||
+              "This control center is only available to authorized administrators. Tenant and Owner roles do not have access to platform moderation controls."}
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <Link
+              href="/"
+              className="rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold px-4 py-2.5"
+            >
+              Go to Home
+            </Link>
+            <Link
+              href="/owner/list"
+              className="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-xs font-bold px-4 py-2.5"
+            >
+              List Property (Owner)
+            </Link>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-xl border border-orange-200 bg-orange-50 hover:bg-orange-100 text-orange-900 text-xs font-bold px-4 py-2.5 cursor-pointer"
+            >
+              Recheck Access
+            </button>
+          </div>
+        </section>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <section className="bg-white border-2 border-slate-200 rounded-2xl p-5 space-y-3">
-            <h2 className="font-extrabold text-slate-900">
-              Listed Rooms ({data.properties.length})
-            </h2>
-            {data.properties.length === 0 ? (
-              <p className="text-xs text-slate-500">No rooms available or restricted by admin auth.</p>
-            ) : (
-              data.properties.map((p) => {
-                const id = String(p._id ?? "");
-                const title = String(p.title ?? "Untitled Room");
-                const city = String(p.city ?? "");
-                const rent = Number(p.rent ?? 0);
-                const ownerName = String(p.ownerName ?? "Owner");
+        <>
+          <div className="bg-gradient-to-r from-slate-900 via-teal-900 to-emerald-900 text-white rounded-3xl p-6 sm:p-8 shadow-md">
+            <span className="inline-block text-xs font-extrabold uppercase tracking-wider bg-orange-600 px-3 py-1 rounded-full">
+              Founder & Admin Control Center
+            </span>
+            <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
+              SahiThikana Platform Operations
+            </h1>
+            <p className="text-xs sm:text-sm text-teal-100 mt-1">
+              Monitor and moderate live-video rooms, home-tiffin partners, and Saboot Vault locks.
+            </p>
 
-                return (
-                  <div
-                    key={id || title}
-                    className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-900">{title}</div>
-                      <div className="text-slate-600">
-                        {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner: {ownerName}
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      disabled={!id || busyId === id}
-                      onClick={() => void handleDelete("property", id, title)}
-                      className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
+              <div className="bg-white/10 rounded-2xl p-4">
+                <div className="text-xs text-teal-200">Listed Rooms</div>
+                <div className="text-2xl font-extrabold">{data.properties.length}</div>
+              </div>
+              <div className="bg-white/10 rounded-2xl p-4">
+                <div className="text-xs text-teal-200">Tiffin Kitchens</div>
+                <div className="text-2xl font-extrabold">{data.tiffins.length}</div>
+              </div>
+              <div className="bg-white/10 rounded-2xl p-4">
+                <div className="text-xs text-teal-200">Saboot Vault Locks</div>
+                <div className="text-2xl font-extrabold">{data.proofs.length}</div>
+              </div>
+            </div>
+          </div>
+
+          {notice && (
+            <div className="bg-teal-50 border border-teal-300 text-teal-950 text-xs font-bold px-4 py-3 rounded-2xl">
+              {notice}
+            </div>
+          )}
+
+          {errorMsg && (
+            <div className="bg-red-50 border border-red-300 text-red-900 text-xs font-bold px-4 py-3 rounded-2xl">
+              {errorMsg}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <section className="bg-white border-2 border-slate-200 rounded-2xl p-5 space-y-3">
+              <h2 className="font-extrabold text-slate-900">
+                Listed Rooms ({data.properties.length})
+              </h2>
+              {data.properties.length === 0 ? (
+                <p className="text-xs text-slate-500">No rooms available.</p>
+              ) : (
+                data.properties.map((p) => {
+                  const id = String(p._id ?? "");
+                  const title = String(p.title ?? "Untitled Room");
+                  const city = String(p.city ?? "");
+                  const rent = Number(p.rent ?? 0);
+                  const ownerName = String(p.ownerName ?? "Owner");
+
+                  return (
+                    <div
+                      key={id || title}
+                      className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
                     >
-                      {busyId === id ? "Removing..." : "Remove"}
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </section>
-
-          <section className="bg-white border-2 border-slate-200 rounded-2xl p-5 space-y-3">
-            <h2 className="font-extrabold text-slate-900">
-              Listed Tiffin Services ({data.tiffins.length})
-            </h2>
-            {data.tiffins.length === 0 ? (
-              <p className="text-xs text-slate-500">No tiffin services available or restricted by admin auth.</p>
-            ) : (
-              data.tiffins.map((tf) => {
-                const id = String(tf._id ?? "");
-                const kitchen = String(tf.kitchenName || tf.title || "Tiffin Kitchen");
-                const city = String(tf.city ?? "");
-                const monthly = Number(tf.pricePerMonth ?? tf.monthlyPrice ?? 0);
-                const providerName = String(tf.providerName ?? "Provider");
-
-                return (
-                  <div
-                    key={id || kitchen}
-                    className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
-                  >
-                    <div>
-                      <div className="font-bold text-slate-900">{kitchen}</div>
-                      <div className="text-slate-600">
-                        {city} • ₹{monthly.toLocaleString("en-IN")}/mo • {providerName}
+                      <div>
+                        <div className="font-bold text-slate-900">{title}</div>
+                        <div className="text-slate-600">
+                          {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner: {ownerName}
+                        </div>
                       </div>
+                      <button
+                        type="button"
+                        disabled={!id || busyId === id}
+                        onClick={() => void handleDelete("property", id, title)}
+                        className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                      >
+                        {busyId === id ? "Removing..." : "Remove"}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      disabled={!id || busyId === id}
-                      onClick={() => void handleDelete("tiffin", id, kitchen)}
-                      className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                  );
+                })
+              )}
+            </section>
+
+            <section className="bg-white border-2 border-slate-200 rounded-2xl p-5 space-y-3">
+              <h2 className="font-extrabold text-slate-900">
+                Listed Tiffin Services ({data.tiffins.length})
+              </h2>
+              {data.tiffins.length === 0 ? (
+                <p className="text-xs text-slate-500">No tiffin services available.</p>
+              ) : (
+                data.tiffins.map((tf) => {
+                  const id = String(tf._id ?? "");
+                  const kitchen = String(tf.kitchenName || tf.title || "Tiffin Kitchen");
+                  const city = String(tf.city ?? "");
+                  const monthly = Number(tf.pricePerMonth ?? tf.monthlyPrice ?? 0);
+                  const providerName = String(tf.providerName ?? "Provider");
+
+                  return (
+                    <div
+                      key={id || kitchen}
+                      className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
                     >
-                      {busyId === id ? "Removing..." : "Remove"}
-                    </button>
-                  </div>
-                );
-              })
-            )}
-          </section>
-        </div>
+                      <div>
+                        <div className="font-bold text-slate-900">{kitchen}</div>
+                        <div className="text-slate-600">
+                          {city} • ₹{monthly.toLocaleString("en-IN")}/mo • {providerName}
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        disabled={!id || busyId === id}
+                        onClick={() => void handleDelete("tiffin", id, kitchen)}
+                        className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                      >
+                        {busyId === id ? "Removing..." : "Remove"}
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </section>
+          </div>
+        </>
       )}
     </main>
   );
