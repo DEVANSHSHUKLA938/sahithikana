@@ -189,129 +189,131 @@ function NavbarInner() {
       </div>
 
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/60 p-3 sm:p-4 backdrop-blur-xs">
-          <div className="my-auto max-h-[90vh] w-full max-w-md overflow-y-auto rounded-2xl border border-orange-200 bg-white p-5 sm:p-6 shadow-xl">
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="inline-block rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-700">
-                  SahiThikana Access
-                </span>
-                <h2 className="mt-1.5 text-lg font-bold text-slate-900">
-                  {isHindi ? "लॉगिन और रोल चुनें" : "Login & Select Role"}
-                </h2>
-                <p className="mt-1 text-xs text-slate-600">
-                  {isHindi
-                    ? "छात्र/किरायेदार या मकान मालिक आसानी से चुन सकते हैं। एडमिन के लिए PIN आवश्यक है।"
-                    : "Tenants and owners can switch directly. Admin role requires a PIN."}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="shrink-0 rounded-md px-2 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                type="button"
-                onClick={() => handleSelectStandardRole("tenant")}
-                className={`rounded-xl border p-3 text-left transition cursor-pointer ${
-                  role === "tenant"
-                    ? "border-orange-500 bg-orange-50 text-orange-900"
-                    : "border-slate-200 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50/50"
-                }`}
-              >
-                <div className="text-sm font-bold">
-                  {isHindi ? "किरायेदार (Tenant)" : "Tenant"}
+        <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-950/60 p-3 sm:p-6 backdrop-blur-xs">
+          <div className="flex min-h-full items-start sm:items-center justify-center">
+            <div className="mx-auto w-full max-w-md rounded-2xl border border-orange-200 bg-white p-5 sm:p-6 shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-block rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-700">
+                    SahiThikana Access
+                  </span>
+                  <h2 className="mt-1.5 text-lg font-bold text-slate-900">
+                    {isHindi ? "लॉगिन और रोल चुनें" : "Login & Select Role"}
+                  </h2>
+                  <p className="mt-1 text-xs text-slate-600">
+                    {isHindi
+                      ? "छात्र/किरायेदार या मकान मालिक आसानी से चुन सकते हैं। एडमिन के लिए PIN आवश्यक है।"
+                      : "Tenants and owners can switch directly. Admin role requires a PIN."}
+                  </p>
                 </div>
-                <div className="mt-0.5 text-[11px] text-slate-600">
-                  {isHindi
-                    ? "कमरे, टिफिन और वॉल्ट देखें"
-                    : "Browse rooms, tiffin & vault"}
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleSelectStandardRole("owner")}
-                className={`rounded-xl border p-3 text-left transition cursor-pointer ${
-                  role === "owner"
-                    ? "border-orange-500 bg-orange-50 text-orange-900"
-                    : "border-slate-200 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50/50"
-                }`}
-              >
-                <div className="text-sm font-bold">
-                  {isHindi ? "मकान मालिक (Owner)" : "Owner"}
-                </div>
-                <div className="mt-0.5 text-[11px] text-slate-600">
-                  {isHindi
-                    ? "कमरा या टिफिन लिस्ट करें"
-                    : "List room or tiffin service"}
-                </div>
-              </button>
-            </div>
-
-            <form
-              onSubmit={handleUnlockAdmin}
-              className="mt-4 rounded-xl border border-orange-200 bg-orange-50/70 p-3.5"
-            >
-              <label
-                htmlFor="navbar-admin-pin"
-                className="block text-xs font-bold text-orange-950"
-              >
-                {isHindi
-                  ? "एडमिन लॉगिन (Admin PIN / Key)"
-                  : "Admin Login (Admin PIN / Key)"}
-              </label>
-              <div className="mt-2 flex flex-col sm:flex-row gap-2">
-                <input
-                  id="navbar-admin-pin"
-                  type="password"
-                  value={adminPinInput}
-                  onChange={(e) => {
-                    setAdminPinInput(e.target.value);
-                    if (pinError) setPinError("");
-                  }}
-                  placeholder={isHindi ? "Admin PIN दर्ज करें" : "Enter Admin PIN"}
-                  className="w-full rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  className="shrink-0 rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-orange-700 cursor-pointer"
-                >
-                  {isHindi ? "एडमिन खोलें" : "Unlock Admin"}
-                </button>
-              </div>
-              {pinError && (
-                <p className="mt-2 text-xs font-medium text-red-600">{pinError}</p>
-              )}
-            </form>
-
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
-              {role ? (
                 <button
                   type="button"
-                  onClick={handleExitRole}
-                  className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+                  onClick={() => setModalOpen(false)}
+                  className="shrink-0 rounded-md px-2 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
                 >
-                  {isHindi ? "वर्तमान रोल हटाएं (Exit)" : "Clear Current Role (Exit)"}
+                  ✕
                 </button>
-              ) : (
-                <span className="text-[11px] text-slate-500">
-                  {isHindi ? "अभी कोई रोल लॉक नहीं है" : "No role currently active"}
-                </span>
-              )}
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <button
+                  type="button"
+                  onClick={() => handleSelectStandardRole("tenant")}
+                  className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+                    role === "tenant"
+                      ? "border-orange-500 bg-orange-50 text-orange-900"
+                      : "border-slate-200 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50/50"
+                  }`}
+                >
+                  <div className="text-sm font-bold">
+                    {isHindi ? "किरायेदार (Tenant)" : "Tenant"}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-600">
+                    {isHindi
+                      ? "कमरे, टिफिन और वॉल्ट देखें"
+                      : "Browse rooms, tiffin & vault"}
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => handleSelectStandardRole("owner")}
+                  className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+                    role === "owner"
+                      ? "border-orange-500 bg-orange-50 text-orange-900"
+                      : "border-slate-200 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50/50"
+                  }`}
+                >
+                  <div className="text-sm font-bold">
+                    {isHindi ? "मकान मालिक (Owner)" : "Owner"}
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-slate-600">
+                    {isHindi
+                      ? "कमरा या टिफिन लिस्ट करें"
+                      : "List room or tiffin service"}
+                  </div>
+                </button>
+              </div>
+
+              <form
+                onSubmit={handleUnlockAdmin}
+                className="mt-4 rounded-xl border border-orange-200 bg-orange-50/70 p-3.5"
               >
-                {isHindi ? "बंद करें" : "Close"}
-              </button>
+                <label
+                  htmlFor="navbar-admin-pin"
+                  className="block text-xs font-bold text-orange-950"
+                >
+                  {isHindi
+                    ? "एडमिन लॉगिन (Admin PIN / Key)"
+                    : "Admin Login (Admin PIN / Key)"}
+                </label>
+                <div className="mt-2 flex flex-col sm:flex-row gap-2">
+                  <input
+                    id="navbar-admin-pin"
+                    type="password"
+                    value={adminPinInput}
+                    onChange={(e) => {
+                      setAdminPinInput(e.target.value);
+                      if (pinError) setPinError("");
+                    }}
+                    placeholder={isHindi ? "Admin PIN दर्ज करें" : "Enter Admin PIN"}
+                    className="w-full rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
+                  />
+                  <button
+                    type="submit"
+                    className="shrink-0 rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-orange-700 cursor-pointer"
+                  >
+                    {isHindi ? "एडमिन खोलें" : "Unlock Admin"}
+                  </button>
+                </div>
+                {pinError && (
+                  <p className="mt-2 text-xs font-medium text-red-600">{pinError}</p>
+                )}
+              </form>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                {role ? (
+                  <button
+                    type="button"
+                    onClick={handleExitRole}
+                    className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+                  >
+                    {isHindi ? "वर्तमान रोल हटाएं (Exit)" : "Clear Current Role (Exit)"}
+                  </button>
+                ) : (
+                  <span className="text-[11px] text-slate-500">
+                    {isHindi ? "अभी कोई रोल लॉक नहीं है" : "No role currently active"}
+                  </span>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(false)}
+                  className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                >
+                  {isHindi ? "बंद करें" : "Close"}
+                </button>
+              </div>
             </div>
           </div>
         </div>
