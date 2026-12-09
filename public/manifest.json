@@ -1,16 +1,58 @@
 {
+  "id": "/",
   "name": "SahiThikana — Zero Broker Verified Rooms",
   "short_name": "SahiThikana",
-  "description": "Live-video verified rooms, Asli Kharcha calculator, Move-In Saboot Vault, and AI Rent Agreement Checker.",
+  "description": "Live-video verified rooms, Asli Kharcha calculator, Move-In Saboot Vault, AI Rent Agreement Checker, and verified tiffin services.",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
+  "orientation": "portrait-primary",
   "background_color": "#f8fafc",
   "theme_color": "#0f172a",
+  "categories": ["lifestyle", "utilities", "productivity"],
   "icons": [
     {
       "src": "/favicon.ico",
       "sizes": "64x64 32x32 24x24 16x16",
       "type": "image/x-icon"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Search Rooms",
+      "short_name": "Rooms",
+      "url": "/",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Tiffin Services",
+      "short_name": "Tiffin",
+      "url": "/tiffin",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Saboot Vault",
+      "short_name": "Vault",
+      "url": "/vault",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
+    },
+    {
+      "name": "Agreement Checker",
+      "short_name": "Agreement",
+      "url": "/check-agreement",
+      "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }]
     }
   ]
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { validateVideoFile } from "@/lib/videoValidation";
 import VoiceInput from "@/components/VoiceInput";
@@ -29,11 +30,26 @@ interface CreatePropertyResponse {
 }
 
 type LangDict = Record<string, string | undefined>;
+type ActiveRole = "" | "tenant" | "owner" | "admin";
 
 function readLabel(dict: unknown, key: string, fallback: string): string {
   if (!dict || typeof dict !== "object") return fallback;
   const val = (dict as LangDict)[key];
   return typeof val === "string" && val.trim().length > 0 ? val : fallback;
+}
+
+function readStoredRole(): ActiveRole {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = (window.localStorage.getItem("sahithikana_role") || "").trim().toLowerCase();
+    if (raw === "tenant" || raw === "owner" || raw === "admin") {
+      return raw;
+    }
+    return "";
+  } catch (err) {
+    console.error("[OwnerListPage] Failed to read role:", err);
+    return "";
+  }
 }
 
 function uploadVideoWithProgress(
@@ -82,6 +98,9 @@ export default function OwnerListPage() {
   const router = useRouter();
   const { t } = useLang();
 
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [role, setRole] = useState<ActiveRole>("");
+
   const [ownerName, setOwnerName] = useState("");
   const [ownerPhone, setOwnerPhone] = useState("");
   const [title, setTitle] = useState("");
@@ -104,6 +123,33 @@ export default function OwnerListPage() {
   const [isError, setIsError] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    const syncRole = () => {
+      setRole(readStoredRole());
+      setRoleChecked(true);
+    };
+
+    syncRole();
+    window.addEventListener("sahithikana-role-change", syncRole);
+    window.addEventListener("storage", syncRole);
+
+    return () => {
+      window.removeEventListener("sahithikana-role-change", syncRole);
+      window.removeEventListener("storage", syncRole);
+    };
+  }, []);
+
+  function activateOwnerRole() {
+    try {
+      window.localStorage.setItem("sahithikana_role", "owner");
+      window.dispatchEvent(new Event("sahithikana-role-change"));
+    } catch (err) {
+      console.error("[OwnerListPage] Failed to activate owner role:", err);
+    }
+    setRole("owner");
+    setRoleChecked(true);
+  }
 
   function captureGps() {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
@@ -134,6 +180,14 @@ export default function OwnerListPage() {
   }
 
   async function submitListing() {
+    const currentRole = readStoredRole();
+    if (currentRole !== "owner" && currentRole !== "admin") {
+      setIsError(true);
+      setCanRetry(false);
+      setStatus("Only Owner or Admin role can publish a room listing.");
+      return;
+    }
+
     const vCheck = validateVideoFile(videoFile);
     if (!vCheck.ok) {
       setIsError(true);
@@ -235,6 +289,49 @@ export default function OwnerListPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     await submitListing();
+  }
+
+  if (!roleChecked) {
+    return (
+      <main className="max-w-3xl mx-auto px-4 py-10">
+        <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 text-center text-sm font-bold text-slate-700">
+          Checking Owner access...
+        </div>
+      </main>
+    );
+  }
+
+  if (role !== "owner" && role !== "admin") {
+    return (
+      <main className="max-w-3xl mx-auto px-4 py-10">
+        <div className="bg-white border-2 border-amber-300 rounded-3xl p-6 sm:p-8 shadow-md space-y-4">
+          <span className="inline-block text-xs font-bold uppercase tracking-wider bg-amber-100 text-amber-900 px-3 py-1 rounded-full">
+            Role Restricted
+          </span>
+          <h1 className="text-2xl font-extrabold text-slate-900">
+            Owner Access Required to List Rooms
+          </h1>
+          <p className="text-sm text-slate-600">
+            Current role: <span className="font-bold uppercase text-slate-900">{role || "NONE"}</span>. Bina role chune ya Tenant role mein room listing allow nahi hai. Room list karne ke liye Owner role activate karein.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <button
+              type="button"
+              onClick={activateOwnerRole}
+              className="rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-extrabold px-4 py-2.5 cursor-pointer"
+            >
+              Switch to Owner Role
+            </button>
+            <Link
+              href="/"
+              className="rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-bold px-4 py-2.5"
+            >
+              Go to Home
+            </Link>
+          </div>
+        </div>
+      </main>
+    );
   }
 
   return (

@@ -48,11 +48,26 @@ interface CreateTiffinResponse {
 }
 
 type LangDict = Record<string, string | undefined>;
+type ActiveRole = "" | "tenant" | "owner" | "admin";
 
 function readLabel(dict: unknown, key: string, fallback: string): string {
   if (!dict || typeof dict !== "object") return fallback;
   const val = (dict as LangDict)[key];
   return typeof val === "string" && val.trim().length > 0 ? val : fallback;
+}
+
+function readStoredRole(): ActiveRole {
+  if (typeof window === "undefined") return "";
+  try {
+    const raw = (window.localStorage.getItem("sahithikana_role") || "").trim().toLowerCase();
+    if (raw === "tenant" || raw === "owner" || raw === "admin") {
+      return raw;
+    }
+    return "";
+  } catch (err) {
+    console.error("[TiffinPage] Failed to read role:", err);
+    return "";
+  }
 }
 
 function uploadVideoWithProgress(
@@ -100,6 +115,9 @@ function uploadVideoWithProgress(
 export default function TiffinPage() {
   const { t } = useLang();
 
+  const [role, setRole] = useState<ActiveRole>("");
+  const [roleNotice, setRoleNotice] = useState("");
+
   const [tiffins, setTiffins] = useState<TiffinItem[]>([]);
   const [cityFilter, setCityFilter] = useState("");
   const [loading, setLoading] = useState(true);
@@ -121,6 +139,55 @@ export default function TiffinPage() {
   const [isError, setIsError] = useState(false);
   const [canRetry, setCanRetry] = useState(false);
   const [saving, setSaving] = useState(false);
+
+  const canListTiffin = role === "owner" || role === "admin";
+
+  useEffect(() => {
+    const syncRole = () => {
+      const nextRole = readStoredRole();
+      setRole(nextRole);
+      if (nextRole === "owner" || nextRole === "admin") {
+        setRoleNotice("");
+      } else {
+        setShowForm(false);
+      }
+    };
+
+    syncRole();
+    window.addEventListener("sahithikana-role-change", syncRole);
+    window.addEventListener("storage", syncRole);
+
+    return () => {
+      window.removeEventListener("sahithikana-role-change", syncRole);
+      window.removeEventListener("storage", syncRole);
+    };
+  }, []);
+
+  function activateOwnerRole() {
+    try {
+      window.localStorage.setItem("sahithikana_role", "owner");
+      window.dispatchEvent(new Event("sahithikana-role-change"));
+    } catch (err) {
+      console.error("[TiffinPage] Failed to activate owner role:", err);
+    }
+    setRole("owner");
+    setRoleNotice("");
+    setShowForm(true);
+  }
+
+  function handleToggleForm() {
+    const active = readStoredRole();
+    setRole(active);
+    if (active !== "owner" && active !== "admin") {
+      setShowForm(false);
+      setRoleNotice(
+        "Sirf Owner ya Admin role hi Tiffin list kar sakta hai. Neeche 'Switch to Owner Role' dabakar Owner role chunein."
+      );
+      return;
+    }
+    setRoleNotice("");
+    setShowForm((prev) => !prev);
+  }
 
   async function loadTiffins(searchCity = "") {
     setLoading(true);
@@ -145,6 +212,14 @@ export default function TiffinPage() {
   }, []);
 
   async function submitTiffin() {
+    const active = readStoredRole();
+    if (active !== "owner" && active !== "admin") {
+      setIsError(true);
+      setCanRetry(false);
+      setStatus("Unauthorized: Only Owner or Admin role can publish a tiffin listing.");
+      return;
+    }
+
     const vCheck = validateVideoFile(videoFile);
     if (!vCheck.ok) {
       setIsError(true);
@@ -202,7 +277,10 @@ export default function TiffinPage() {
 
       const saveRes = await fetch("/api/tiffin", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-sahithikana-role": active,
+        },
         body: JSON.stringify({
           title: resolvedKitchen,
           providerName: providerName.trim(),
@@ -221,6 +299,7 @@ export default function TiffinPage() {
           videoUrl: upData.secure_url,
           videoPublicId: upData.public_id || "",
           liveVideoUrl: upData.secure_url,
+          actorRole: active,
         }),
       });
 
@@ -267,7 +346,7 @@ export default function TiffinPage() {
         </div>
         <button
           type="button"
-          onClick={() => setShowForm((prev) => !prev)}
+          onClick={handleToggleForm}
           className="bg-white text-slate-900 hover:bg-amber-50 font-extrabold px-5 py-3 rounded-xl text-sm shadow-sm cursor-pointer"
         >
           {showForm
@@ -276,7 +355,25 @@ export default function TiffinPage() {
         </button>
       </section>
 
-      {showForm && (
+      {!canListTiffin && roleNotice && (
+        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1">
+            <div className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
+              Owner Role Required
+            </div>
+            <p className="text-sm font-semibold text-slate-800">{roleNotice}</p>
+          </div>
+          <button
+            type="button"
+            onClick={activateOwnerRole}
+            className="rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold px-4 py-2.5 cursor-pointer"
+          >
+            Switch to Owner Role
+          </button>
+        </div>
+      )}
+
+      {showForm && canListTiffin && (
         <form
           onSubmit={handlePublishTiffin}
           className="bg-white border-2 border-orange-300 rounded-3xl p-6 shadow-sm space-y-4"
@@ -474,7 +571,13 @@ export default function TiffinPage() {
           </p>
           <button
             type="button"
-            onClick={() => setShowForm(true)}
+            onClick={() => {
+              if (canListTiffin) {
+                setShowForm(true);
+              } else {
+                handleToggleForm();
+              }
+            }}
             className="inline-block bg-orange-600 hover:bg-orange-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-sm cursor-pointer"
           >
             + List Your Tiffin
