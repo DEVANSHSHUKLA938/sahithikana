@@ -3,7 +3,7 @@ import mongoose from "mongoose";
 const MONGODB_URI = process.env.MONGODB_URI;
 
 if (!MONGODB_URI) {
-  throw new Error("MONGODB_URI missing in .env.local");
+  throw new Error("Missing MONGODB_URI environment variable");
 }
 
 interface MongooseCache {
@@ -22,7 +22,7 @@ const cached: MongooseCache = globalWithMongoose.mongoose || {
 
 globalWithMongoose.mongoose = cached;
 
-export async function connectDB() {
+export async function connectDB(): Promise<typeof mongoose> {
   if (cached.conn) {
     return cached.conn;
   }
@@ -31,16 +31,21 @@ export async function connectDB() {
     cached.promise = mongoose.connect(MONGODB_URI!, {
       bufferCommands: false,
       family: 4,
+      maxPoolSize: 10,
+      minPoolSize: 1,
       serverSelectionTimeoutMS: 10000,
     });
   }
 
   try {
     cached.conn = await cached.promise;
-  } catch (e) {
+  } catch (error) {
     cached.promise = null;
-    throw e;
+    console.error("[lib/mongodb] MongoDB connection failed:", error);
+    throw error;
   }
 
   return cached.conn;
 }
+
+export const connectToDatabase = connectDB;

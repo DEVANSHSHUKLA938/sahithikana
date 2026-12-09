@@ -1,6 +1,6 @@
 export type LangCode = "hi" | "en" | "mr" | "bn" | "ta" | "te" | "kn";
 
-export const LANGUAGES: { code: LangCode; label: string; locale: string }[] = [
+export const LANGUAGES: readonly { code: LangCode; label: string; locale: string }[] = [
   { code: "hi", label: "हिंदी (Hindi)", locale: "hi-IN" },
   { code: "en", label: "English", locale: "en-IN" },
   { code: "mr", label: "मराठी (Marathi)", locale: "mr-IN" },
@@ -8,10 +8,28 @@ export const LANGUAGES: { code: LangCode; label: string; locale: string }[] = [
   { code: "ta", label: "தமிழ் (Tamil)", locale: "ta-IN" },
   { code: "te", label: "తెలుగు (Telugu)", locale: "te-IN" },
   { code: "kn", label: "ಕನ್ನಡ (Kannada)", locale: "kn-IN" },
-];
+] as const;
 
-export function getLocaleForLang(code: LangCode): string {
-  return LANGUAGES.find((l) => l.code === code)?.locale || "hi-IN";
+export function normalizeLangCode(raw?: string | null): LangCode {
+  if (typeof raw !== "string") return "hi";
+  const base = raw.trim().toLowerCase().split(/[-_]/)[0]?.slice(0, 2) || "";
+  if (
+    base === "hi" ||
+    base === "en" ||
+    base === "mr" ||
+    base === "bn" ||
+    base === "ta" ||
+    base === "te" ||
+    base === "kn"
+  ) {
+    return base;
+  }
+  return "hi";
+}
+
+export function getLocaleForLang(code?: LangCode | string | null): string {
+  const normalized = normalizeLangCode(code);
+  return LANGUAGES.find((l) => l.code === normalized)?.locale || "hi-IN";
 }
 
 export interface TranslationBundle {
@@ -275,7 +293,7 @@ const EN: TranslationBundle = {
   tiffinSearchPh: "Search Tiffin by City (e.g., Sonbhadra, Prayagraj, Varanasi)...",
   tiffinSearchBtn: "Search Tiffin",
   tiffinEmptyTitle: "No Home-Tiffin Services Listed Yet",
-  tiffinEmptySub: "Click '+ List Your Tiffin' above to add local verified kitchens with a 30-second video.",
+  tiffinEmptySub: "Click '+ List Your Tiffin' above to add local verified kitchens with a 3-second video.",
   tiffinBookTrialBtn: "Book 3-Day Trial on WhatsApp →",
   calcBadge: "Zero Hidden Charges • Student Budget Planner",
   calcTitle: "True Monthly Expense Calculator",
@@ -1191,3 +1209,8 @@ export const DICTIONARY: Record<LangCode, TranslationBundle> = {
   te: TE,
   kn: KN,
 };
+
+export function getDictionary(code?: LangCode | string | null): TranslationBundle {
+  const normalized = normalizeLangCode(code);
+  return DICTIONARY[normalized] ?? HI;
+}

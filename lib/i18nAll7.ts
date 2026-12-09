@@ -1,5 +1,15 @@
 export type SupportedLang = "en" | "hi" | "mr" | "bn" | "ta" | "te" | "kn";
 
+export const SUPPORTED_LANGUAGES: readonly SupportedLang[] = [
+  "en",
+  "hi",
+  "mr",
+  "bn",
+  "ta",
+  "te",
+  "kn",
+] as const;
+
 export interface LangPack {
   loginJoin: string;
   exploreRooms: string;
@@ -9,6 +19,26 @@ export interface LangPack {
   agreementAi: string;
   speakToFill: string;
   searchPlaceholder: string;
+  tagline: string;
+  navRoleLabel: string;
+  navSwitchRole: string;
+  navExit: string;
+  vaultBadge: string;
+  vaultTitle: string;
+  vaultSub: string;
+  vaultNameLabel: string;
+  vaultNameVoice: string;
+  vaultPhoneLabel: string;
+  vaultPhoneVoice: string;
+  vaultRoomLabel: string;
+  vaultRoomVoice: string;
+  vaultNotesLabel: string;
+  vaultNotesVoice: string;
+  vaultVideoLabel: string;
+  vaultSubmitBtn: string;
+  vaultRecordsTitle: string;
+  vaultWatchBtn: string;
+  vaultShareBtn: string;
 }
 
 export const LANG_PACKS: Record<SupportedLang, LangPack> = {
@@ -21,6 +51,26 @@ export const LANG_PACKS: Record<SupportedLang, LangPack> = {
     agreementAi: "Agreement AI",
     speakToFill: "Speak to Fill",
     searchPlaceholder: "Search by City or Locality (e.g., Prayagraj, Sonbhadra, Varanasi)",
+    tagline: "Verified Rooms, Home Tiffins & Move-In Proof",
+    navRoleLabel: "Role",
+    navSwitchRole: "Switch Role",
+    navExit: "Exit",
+    vaultBadge: "Timestamped Move-In Evidence",
+    vaultTitle: "Saboot Vault",
+    vaultSub: "Record and lock timestamped room/tiffin condition videos before move-in.",
+    vaultNameLabel: "Your Full Name",
+    vaultNameVoice: "Speak your full name",
+    vaultPhoneLabel: "Phone Number",
+    vaultPhoneVoice: "Speak your phone number",
+    vaultRoomLabel: "Room / Property / Kitchen Name",
+    vaultRoomVoice: "Speak the room or tiffin name",
+    vaultNotesLabel: "Condition Notes (Optional)",
+    vaultNotesVoice: "Speak any room condition notes",
+    vaultVideoLabel: "Upload Proof Video",
+    vaultSubmitBtn: "Lock Proof in Vault",
+    vaultRecordsTitle: "Locked Vault Proofs",
+    vaultWatchBtn: "Watch Video",
+    vaultShareBtn: "Share on WhatsApp",
   },
   hi: {
     loginJoin: "लॉगिन / जुड़ें",
@@ -31,6 +81,26 @@ export const LANG_PACKS: Record<SupportedLang, LangPack> = {
     agreementAi: "एग्रीमेंट AI",
     speakToFill: "बोलकर भरें",
     searchPlaceholder: "शहर या इलाका खोजें (जैसे प्रयागराज, सोनभद्र, वाराणसी)",
+    tagline: "सत्यापित कमरे, घर का टिफ़िन और मूव-इन सबूत",
+    navRoleLabel: "रोल",
+    navSwitchRole: "रोल बदलें",
+    navExit: "बाहर निकलें",
+    vaultBadge: "टाइमस्टैम्प मूव-इन सबूत",
+    vaultTitle: "सबूत वॉल्ट",
+    vaultSub: "शिफ्ट होने से पहले कमरे या टिफ़िन की स्थिति का प्रमाण वीडियो लॉक करें।",
+    vaultNameLabel: "आपका पूरा नाम",
+    vaultNameVoice: "अपना पूरा नाम बोलें",
+    vaultPhoneLabel: "फ़ोन नंबर",
+    vaultPhoneVoice: "अपना फ़ोन नंबर बोलें",
+    vaultRoomLabel: "कमरा / प्रॉपर्टी / टिफ़िन किचन का नाम",
+    vaultRoomVoice: "कमरे या टिफ़िन का नाम बोलें",
+    vaultNotesLabel: "स्थिति नोट्स (वैकल्पिक)",
+    vaultNotesVoice: "कमरे की स्थिति के नोट्स बोलें",
+    vaultVideoLabel: "सबूत वीडियो अपलोड करें",
+    vaultSubmitBtn: "वॉल्ट में सबूत लॉक करें",
+    vaultRecordsTitle: "लॉक किए गए वॉल्ट सबूत",
+    vaultWatchBtn: "वीडियो देखें",
+    vaultShareBtn: "WhatsApp पर साझा करें",
   },
   mr: {
     loginJoin: "लॉगिन / सामील व्हा",
@@ -41,6 +111,26 @@ export const LANG_PACKS: Record<SupportedLang, LangPack> = {
     agreementAi: "करार AI",
     speakToFill: "बोलून भरा",
     searchPlaceholder: "शहर किंवा परिसर शोधा (उदा. पुणे, मुंबई, नागपूर)",
+    tagline: "पडताळलेल्या खोल्या, घरगुती टिफिन आणि मूव्ह-इन पुरावा",
+    navRoleLabel: "भूमिका",
+    navSwitchRole: "भूमिका बदला",
+    navExit: "बाहेर पडा",
+    vaultBadge: "टाइमस्टॅम्प मूव्ह-इन पुरावा",
+    vaultTitle: "सबूत व्हॉल्ट",
+    vaultSub: "राहायला जाण्यापूर्वी खोली किंवा टिफिनच्या स्थितीचा व्हिडिओ पुरावा लॉक करा.",
+    vaultNameLabel: "तुमचे पूर्ण नाव",
+    vaultNameVoice: "तुमचे पूर्ण नाव सांगा",
+    vaultPhoneLabel: "फोन नंबर",
+    vaultPhoneVoice: "तुमचा फोन नंबर सांगा",
+    vaultRoomLabel: "खोली / प्रॉपर्टी / टिफिन किचनचे नाव",
+    vaultRoomVoice: "खोली किंवा टिफिनचे नाव सांगा",
+    vaultNotesLabel: "स्थिती टिप्पण्या (पर्यायी)",
+    vaultNotesVoice: "खोलीच्या स्थितीबद्दल बोला",
+    vaultVideoLabel: "पुरावा व्हिडिओ अपलोड करा",
+    vaultSubmitBtn: "व्हॉल्टमध्ये पुरावा लॉक करा",
+    vaultRecordsTitle: "लॉक केलेले व्हॉल्ट पुरावे",
+    vaultWatchBtn: "व्हिडिओ पहा",
+    vaultShareBtn: "WhatsApp वर शेअर करा",
   },
   bn: {
     loginJoin: "লগইন / যোগ দিন",
@@ -51,6 +141,26 @@ export const LANG_PACKS: Record<SupportedLang, LangPack> = {
     agreementAi: "চুক্তি AI",
     speakToFill: "বলে পূরণ করুন",
     searchPlaceholder: "শহর বা এলাকা খুঁজুন (যেমন কলকাতা, শিলিগুড়ি)",
+    tagline: "যাচাইকৃত রুম, হোম টিফিন ও মুভ-ইন প্রমাণ",
+    navRoleLabel: "ভূমিকা",
+    navSwitchRole: "ভূমিকা বদলান",
+    navExit: "বের হন",
+    vaultBadge: "টাইমস্ট্যাম্প মুভ-ইন প্রমাণ",
+    vaultTitle: "সাবুত ভল্ট",
+    vaultSub: "উঠার আগে রুম বা টিফিনের অবস্থার ভিডিও প্রমাণ লক করুন।",
+    vaultNameLabel: "আপনার পুরো নাম",
+    vaultNameVoice: "আপনার পুরো নাম বলুন",
+    vaultPhoneLabel: "ফোন নম্বর",
+    vaultPhoneVoice: "আপনার ফোন নম্বর বলুন",
+    vaultRoomLabel: "রুম / প্রপার্টি / টিফিন কিচেনের নাম",
+    vaultRoomVoice: "রুম বা টিফিনের নাম বলুন",
+    vaultNotesLabel: "অবস্থার নোট (ঐচ্ছিক)",
+    vaultNotesVoice: "রুমের অবস্থার নোট বলুন",
+    vaultVideoLabel: "প্রমাণ ভিডিও আপলোড করুন",
+    vaultSubmitBtn: "ভল্টে প্রমাণ লক করুন",
+    vaultRecordsTitle: "লক করা ভল্ট প্রমাণ",
+    vaultWatchBtn: "ভিডিও দেখুন",
+    vaultShareBtn: "WhatsApp-এ শেয়ার করুন",
   },
   ta: {
     loginJoin: "உள்நுழை / சேரவும்",
@@ -61,6 +171,26 @@ export const LANG_PACKS: Record<SupportedLang, LangPack> = {
     agreementAi: "ஒப்பந்த AI",
     speakToFill: "பேசி நிரப்பவும்",
     searchPlaceholder: "நகரம் அல்லது பகுதியைத் தேடுங்கள் (எ.கா. சென்னை, கோவை)",
+    tagline: "சரிபார்க்கப்பட்ட அறைகள், வீட்டு டிஃபின் மற்றும் சான்று",
+    navRoleLabel: "பங்கு",
+    navSwitchRole: "பங்கு மாற்று",
+    navExit: "வெளியேறு",
+    vaultBadge: "நேரக்குறிப்பு சான்று",
+    vaultTitle: "சான்று பெட்டகம்",
+    vaultSub: "குடிபுகுவதற்கு முன் அறை அல்லது டிஃபின் நிலையின் வீடியோ சான்றை பூட்டுங்கள்.",
+    vaultNameLabel: "உங்கள் முழுப் பெயர்",
+    vaultNameVoice: "உங்கள் முழுப் பெயரைச் சொல்லுங்கள்",
+    vaultPhoneLabel: "தொலைபேசி எண்",
+    vaultPhoneVoice: "உங்கள் தொலைபேசி எண்ணைச் சொல்லுங்கள்",
+    vaultRoomLabel: "அறை / சொத்து / டிஃபின் பெயர்",
+    vaultRoomVoice: "அறை அல்லது டிஃபின் பெயரைச் சொல்லுங்கள்",
+    vaultNotesLabel: "நிலை குறிப்புகள் (விருப்பமானது)",
+    vaultNotesVoice: "அறை நிலை குறிப்புகளைச் சொல்லுங்கள்",
+    vaultVideoLabel: "சான்று வீடியோவைப் பதிவேற்றவும்",
+    vaultSubmitBtn: "பெட்டகத்தில் சான்றைப் பூட்டு",
+    vaultRecordsTitle: "பூட்டப்பட்ட சான்றுகள்",
+    vaultWatchBtn: "வீடியோ பார்க்க",
+    vaultShareBtn: "WhatsApp-ல் பகிர்க",
   },
   te: {
     loginJoin: "లాగిన్ / చేరండి",
@@ -71,6 +201,26 @@ export const LANG_PACKS: Record<SupportedLang, LangPack> = {
     agreementAi: "ఒప్పంద AI",
     speakToFill: "మాట్లాడి నింపండి",
     searchPlaceholder: "నగరం లేదా ప్రాంతం వెతకండి (ఉదా. హైదరాబాద్, విజయవాడ)",
+    tagline: "ధృవీకరించిన గదులు, హోమ్ టిఫిన్ మరియు సాక్ష్యం",
+    navRoleLabel: "పాత్ర",
+    navSwitchRole: "పాత్ర మార్చండి",
+    navExit: "నిష్క్రమించండి",
+    vaultBadge: "టైమ్‌స్టాంప్ సాక్ష్యం",
+    vaultTitle: "సాక్ష్య వాల్ట్",
+    vaultSub: "మారడానికి ముందు గది లేదా టిఫిన్ స్థితి వీడియో సాక్ష్యాన్ని లాక్ చేయండి.",
+    vaultNameLabel: "మీ పూర్తి పేరు",
+    vaultNameVoice: "మీ పూర్తి పేరు చెప్పండి",
+    vaultPhoneLabel: "ఫోన్ నంబర్",
+    vaultPhoneVoice: "మీ ఫోన్ నంబర్ చెప్పండి",
+    vaultRoomLabel: "గది / ప్రాపర్టీ / టిఫిన్ పేరు",
+    vaultRoomVoice: "గది లేదా టిఫిన్ పేరు చెప్పండి",
+    vaultNotesLabel: "స్థితి గమనికలు (ఐచ్ఛికం)",
+    vaultNotesVoice: "గది స్థితి గమనికలు చెప్పండి",
+    vaultVideoLabel: "సాక్ష్య వీడియో అప్‌లోడ్ చేయండి",
+    vaultSubmitBtn: "వాల్ట్‌లో సాక్ష్యం లాక్ చేయండి",
+    vaultRecordsTitle: "లాక్ చేసిన వాల్ట్ సాక్ష్యాలు",
+    vaultWatchBtn: "వీడియో చూడండి",
+    vaultShareBtn: "WhatsApp లో షేర్ చేయండి",
   },
   kn: {
     loginJoin: "ಲಾಗಿನ್ / ಸೇರಿ",
@@ -81,5 +231,25 @@ export const LANG_PACKS: Record<SupportedLang, LangPack> = {
     agreementAi: "ಒಪ್ಪಂದ AI",
     speakToFill: "ಮಾತನಾಡಿ ಭರ್ತಿ ಮಾಡಿ",
     searchPlaceholder: "ನಗರ ಅಥವಾ ಪ್ರದೇಶ ಹುಡುಕಿ (ಉದಾ. ಬೆಂಗಳೂರು, ಮೈಸೂರು)",
+    tagline: "ಪರಿಶೀಲಿಸಿದ ಕೊಠಡಿಗಳು, ಮನೆ ಟಿಫಿನ್ ಮತ್ತು ಪುರಾವೆ",
+    navRoleLabel: "ಪಾತ್ರ",
+    navSwitchRole: "ಪಾತ್ರ ಬದಲಾಯಿಸಿ",
+    navExit: "ನಿರ್ಗಮಿಸಿ",
+    vaultBadge: "ಟೈಮ್‌ಸ್ಟ್ಯಾಂಪ್ ಪುರಾವೆ",
+    vaultTitle: "ಸಾಕ್ಷ್ಯ ವಾಲ್ಟ್",
+    vaultSub: "ಸ್ಥಳಾಂತರಗೊಳ್ಳುವ ಮೊದಲು ಕೊಠಡಿ ಅಥವಾ ಟಿಫಿನ್ ಸ್ಥಿತಿಯ ವೀಡಿಯೊ ಪುರಾವೆಯನ್ನು ಲಾಕ್ ಮಾಡಿ.",
+    vaultNameLabel: "ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರು",
+    vaultNameVoice: "ನಿಮ್ಮ ಪೂರ್ಣ ಹೆಸರನ್ನು ಹೇಳಿ",
+    vaultPhoneLabel: "ಫೋನ್ ಸಂಖ್ಯೆ",
+    vaultPhoneVoice: "ನಿಮ್ಮ ಫೋನ್ ಸಂಖ್ಯೆಯನ್ನು ಹೇಳಿ",
+    vaultRoomLabel: "ಕೊಠಡಿ / ಆಸ್ತಿ / ಟಿಫಿನ್ ಹೆಸರು",
+    vaultRoomVoice: "ಕೊಠಡಿ ಅಥವಾ ಟಿಫಿನ್ ಹೆಸರನ್ನು ಹೇಳಿ",
+    vaultNotesLabel: "ಸ್ಥಿತಿ ಟಿಪ್ಪಣಿಗಳು (ಐಚ್ಛಿಕ)",
+    vaultNotesVoice: "ಕೊಠಡಿ ಸ್ಥಿತಿ ಟಿಪ್ಪಣಿಗಳನ್ನು ಹೇಳಿ",
+    vaultVideoLabel: "ಪುರಾವೆ ವೀಡಿಯೊ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+    vaultSubmitBtn: "ವಾಲ್ಟ್‌ನಲ್ಲಿ ಪುರಾವೆ ಲಾಕ್ ಮಾಡಿ",
+    vaultRecordsTitle: "ಲಾಕ್ ಮಾಡಿದ ವಾಲ್ಟ್ ಪುರಾವೆಗಳು",
+    vaultWatchBtn: "ವೀಡಿಯೊ ನೋಡಿ",
+    vaultShareBtn: "WhatsApp ನಲ್ಲಿ ಹಂಚಿಕೊಳ್ಳಿ",
   },
 };

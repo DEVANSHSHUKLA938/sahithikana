@@ -1,53 +1,43 @@
+import crypto from "crypto";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import mongoose from "mongoose";
-import * as dbMod from "@/lib/mongodb";
+import { connectDB } from "@/lib/mongodb";
 import { verifySessionToken } from "@/lib/sessionSecurity";
 import { destroyCloudinaryAsset } from "@/lib/mediaLifecycle";
 import Property from "@/models/Property";
 import Tiffin from "@/models/Tiffin";
 import SabootVault from "@/models/SabootVault";
 
-async function ensureDb(): Promise<void> {
-  const mod = dbMod as Record<string, unknown>;
-  const fn = (mod.default || mod.connectDB || mod.connectToDatabase) as
-    | (() => Promise<unknown>)
-    | undefined;
-  if (typeof fn === "function") {
-    await fn();
-    return;
+function isTimingSafeEqualSecret(provided: string, expected: string): boolean {
+  const a = Buffer.from(provided, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length || a.length === 0) {
+    return false;
   }
-  if (mongoose.connection.readyState === 0 && process.env.MONGODB_URI) {
-    await mongoose.connect(process.env.MONGODB_URI);
-  }
+  return crypto.timingSafeEqual(a, b);
 }
 
 async function isAuthorizedAdmin(req: Request): Promise<boolean> {
-  const configuredKey = process.env.ADMIN_API_KEY;
-  const providedKey = req.headers.get("x-admin-key");
-  if (configuredKey && providedKey && providedKey === configuredKey) {
+  const configuredKey = process.env.ADMIN_API_KEY?.trim();
+  const providedKey = req.headers.get("x-admin-key")?.trim();
+  if (configuredKey && providedKey && isTimingSafeEqualSecret(providedKey, configuredKey)) {
     return true;
   }
 
   try {
     const cookieStore = await cookies();
-    const token =
-      cookieStore.get("sahithikana_session")?.value ||
-      req.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
+    const bearerHeader = req.headers.get("authorization");
+    const bearerToken = bearerHeader?.replace(/^Bearer\s+/i, "").trim();
+    const token = cookieStore.get("sahithikana_session")?.value || bearerToken;
+
     const session = verifySessionToken(token);
     if (session && session.role === "admin") {
       return true;
     }
-  } catch {
+  } catch (error) {
+    console.error("[isAuthorizedAdmin] Session check failed:", error);
     return false;
-  }
-
-  if (
-    process.env.NODE_ENV !== "production" &&
-    !configuredKey &&
-    req.headers.get("x-user-role") === "admin"
-  ) {
-    return true;
   }
 
   return false;
@@ -63,12 +53,14 @@ export async function GET(req: Request) {
       );
     }
 
-    await ensureDb();
+    await connectDB();
+
     const [properties, tiffins, proofs] = await Promise.all([
       Property.find().sort({ createdAt: -1 }).limit(30).lean(),
       Tiffin.find().sort({ createdAt: -1 }).limit(30).lean(),
       SabootVault.find().sort({ lockedAt: -1 }).limit(30).lean(),
     ]);
+
     return NextResponse.json({ properties, tiffins, proofs });
   } catch (err) {
     console.error("[GET /api/admin] Error:", err);
@@ -107,30 +99,34 @@ export async function DELETE(req: Request) {
       );
     }
 
-    await ensureDb();
+    await connectDB();
 
     if (type === "property") {
       const deleted = await Property.findByIdAndDelete(id).lean<{
         videoUrl?: string;
+        videoPublicId?: string;
       } | null>();
       if (!deleted) {
         return NextResponse.json({ error: "Property not found." }, { status: 404 });
       }
-      if (deleted.videoUrl) {
-        await destroyCloudinaryAsset(deleted.videoUrl, "video").catch((err) => {
-          console.error("[DELETE /api/admin] Cloudinary cleanup failed:", err);
+      const mediaRef = deleted.videoPublicId || deleted.videoUrl;
+      if (mediaRef) {
+        await destroyCloudinaryAsset(mediaRef, "video").catch((err) => {
+          console.error("[DELETE /api/admin] Property Cloudinary cleanup failed:", err);
         });
       }
     } else if (type === "tiffin") {
       const deleted = await Tiffin.findByIdAndDelete(id).lean<{
         videoUrl?: string;
+        videoPublicId?: string;
       } | null>();
       if (!deleted) {
         return NextResponse.json({ error: "Tiffin service not found." }, { status: 404 });
       }
-      if (deleted.videoUrl) {
-        await destroyCloudinaryAsset(deleted.videoUrl, "video").catch((err) => {
-          console.error("[DELETE /api/admin] Cloudinary cleanup failed:", err);
+      const mediaRef = deleted.videoPublicId || deleted.videoUrl;
+      if (mediaRef) {
+        await destroyCloudinaryAsset(mediaRef, "video").catch((err) => {
+          console.error("[DELETE /api/admin] Tiffin Cloudinary cleanup failed:", err);
         });
       }
     } else {

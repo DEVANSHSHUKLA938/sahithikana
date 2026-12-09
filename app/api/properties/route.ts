@@ -1,90 +1,138 @@
-import { buildSafeRegex } from "@/lib/search";
 import { NextResponse } from "next/server";
-import * as dbMod from "@/lib/mongodb";
+import { connectDB } from "@/lib/mongodb";
+import { buildSafeRegex } from "@/lib/search";
 import Property from "@/models/Property";
 
-const connectDB = (dbMod as Record<string, unknown>).default as () => Promise<unknown> ||
-  ((dbMod as Record<string, unknown>).connectDB as () => Promise<unknown>);
-
 export async function GET(req: Request) {
-  try {
-    const { searchParams } = new URL(req.url);
-    const city = searchParams.get("city")?.trim();
-    const priceTier = searchParams.get("priceTier")?.trim();
-    const propertyType = searchParams.get("propertyType")?.trim();
-    const sort = searchParams.get("sort")?.trim();
+try {
+await connectDB();
 
-    const query: Record<string, unknown> = { isAvailable: true };
+const { searchParams } = new URL(req.url);
+const city = searchParams.get("city")?.trim() || "";
+const propertyType = searchParams.get("propertyType")?.trim() || "";
+const maxRentRaw = searchParams.get("maxRent");
+const maxRent = maxRentRaw ? Number(maxRentRaw) : NaN;
 
-    if (city) {
-      query.city = buildSafeRegex(city);
-    }
-    if (priceTier && ["local", "plus", "select"].includes(priceTier)) {
-      query.priceTier = priceTier;
-    }
-    if (propertyType && propertyType !== "all") {
-      query.propertyType = propertyType;
-    }
+const query: Record<string, unknown> = {};
+if (city) {
+  query.city = { $regex: buildSafeRegex(city), $options: "i" };
+}
+if (propertyType && propertyType !== "all") {
+  query.propertyType = propertyType;
+}
+if (Number.isFinite(maxRent) && maxRent > 0) {
+  query.rent = { $lte: maxRent };
+}
 
-    const sortOption: Record<string, 1 | -1> =
-      sort === "low_to_high" ? { rent: 1, createdAt: -1 } : { createdAt: -1 };
+const properties = await Property.find(query)
+  .sort({ createdAt: -1 })
+  .limit(30)
+  .lean();
 
-    await connectDB();
-    const properties = await Property.find(query).sort(sortOption).limit(50).lean();
-
-    return NextResponse.json({ properties });
-  } catch (error) {
-    console.error("Properties GET Error:", error);
-    return NextResponse.json({ error: "Failed to fetch properties." }, { status: 500 });
-  }
+return NextResponse.json({ properties });
+} catch (err) {
+console.error("[GET /api/properties] Error:", err);
+return NextResponse.json(
+  { error: "Failed to load property listings." },
+  { status: 500 }
+);
+}
 }
 
 export async function POST(req: Request) {
-  try {
-    const body = await req.json();
-    const ownerName = String(body.ownerName || "").trim();
-    const ownerPhone = String(body.ownerPhone || "").trim();
-    const title = String(body.title || "").trim();
-    const city = String(body.city || "").trim();
-    const locality = String(body.locality || "").trim();
-    const rent = Number(body.rent);
-    const liveVideoUrl = String(body.liveVideoUrl || "").trim();
+try {
+await connectDB();
 
-    if (!ownerName || !ownerPhone || !title || !city || !locality || !rent || !liveVideoUrl) {
-      return NextResponse.json(
-        { error: "Owner details, title, city, locality, rent, and live room video are required." },
-        { status: 400 }
-      );
-    }
+const body = (await req.json()) as Record<string, unknown>;
 
-    const priceTier = rent < 6000 ? "local" : rent <= 12000 ? "plus" : "select";
+const title = typeof body.title === "string" ? body.title.trim() : "";
+const city = typeof body.city === "string" ? body.city.trim() : "";
+const ownerName =
+  typeof body.ownerName === "string"
+    ? body.ownerName.trim()
+    : typeof body.providerName === "string"
+      ? body.providerName.trim()
+      : "";
 
-    await connectDB();
-    const created = await Property.create({
-      ownerName,
-      ownerPhone,
-      title,
-      description: String(body.description || "").trim(),
-      city,
-      locality,
-      propertyType: body.propertyType || "single_room",
-      rent,
-      securityDeposit: Number(body.securityDeposit || 0),
-      electricityRatePerUnit: Number(body.electricityRatePerUnit || 8),
-      coolerAcCharge: Number(body.coolerAcCharge || 0),
-      tiffinAvailable: Boolean(body.tiffinAvailable),
-      tiffinMonthlyCost: Number(body.tiffinMonthlyCost || 0),
-      priceTier,
-      liveVideoUrl,
-      liveVideoPublicId: body.liveVideoPublicId ? String(body.liveVideoPublicId) : undefined,
-      geoLocation: body.geoLocation || undefined,
-      amenities: Array.isArray(body.amenities) ? body.amenities : [],
-      isVerified: true,
-    });
+const rawRent =
+  typeof body.rent === "number"
+    ? body.rent
+    : typeof body.monthlyRent === "number"
+      ? body.monthlyRent
+      : Number(body.rent ?? body.monthlyRent ?? 0);
 
-    return NextResponse.json({ property: created }, { status: 201 });
-  } catch (error) {
-    console.error("Properties POST Error:", error);
-    return NextResponse.json({ error: "Failed to create property listing." }, { status: 500 });
+if (!title || !city || !ownerName || !Number.isFinite(rawRent) || rawRent <= 0) {
+  return NextResponse.json(
+    { error: "Title, city, ownerName, and valid rent are required." },
+    { status: 400 }
+  );
+}
+
+const toNonNegativeNumber = (val: unknown, fallback = 0): number => {
+  if (typeof val === "number") return Number.isFinite(val) && val >= 0 ? val : fallback;
+  if (typeof val === "string" && val.trim() !== "") {
+    const parsed = Number(val);
+    return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
   }
+  return fallback;
+};
+
+const amenities = Array.isArray(body.amenities)
+  ? body.amenities.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+  : [];
+
+const ownerPhone =
+  typeof body.ownerPhone === "string"
+    ? body.ownerPhone.trim()
+    : typeof body.phone === "string"
+      ? body.phone.trim()
+      : "";
+
+const phone =
+  typeof body.phone === "string" ? body.phone.trim() : ownerPhone;
+
+const created = await Property.create({
+  title,
+  description: typeof body.description === "string" ? body.description.trim() : "",
+  propertyType:
+    typeof body.propertyType === "string" && body.propertyType.trim()
+      ? body.propertyType.trim()
+      : "single_room",
+  city,
+  locality: typeof body.locality === "string" ? body.locality.trim() : "",
+  address: typeof body.address === "string" ? body.address.trim() : "",
+  rent: rawRent,
+  securityDeposit: toNonNegativeNumber(body.securityDeposit, 0),
+  electricityRatePerUnit: toNonNegativeNumber(body.electricityRatePerUnit, 8),
+  coolerAcCharge: toNonNegativeNumber(body.coolerAcCharge, 0),
+  waterCharge: toNonNegativeNumber(body.waterCharge, 0),
+  maintenanceCharge: toNonNegativeNumber(body.maintenanceCharge, 0),
+  ownerName,
+  ownerPhone,
+  phone,
+  videoUrl: typeof body.videoUrl === "string" ? body.videoUrl.trim() : "",
+  videoPublicId: typeof body.videoPublicId === "string" ? body.videoPublicId.trim() : "",
+  amenities,
+  genderPreference:
+    typeof body.genderPreference === "string" && body.genderPreference.trim()
+      ? body.genderPreference.trim()
+      : "any",
+  furnishing:
+    typeof body.furnishing === "string" && body.furnishing.trim()
+      ? body.furnishing.trim()
+      : "unfurnished",
+  isVerified: false,
+});
+
+return NextResponse.json(
+  { ok: true, id: String(created._id), property: created },
+  { status: 201 }
+);
+} catch (err) {
+console.error("[POST /api/properties] Error:", err);
+return NextResponse.json(
+  { error: "Failed to create property listing." },
+  { status: 500 }
+);
+}
 }

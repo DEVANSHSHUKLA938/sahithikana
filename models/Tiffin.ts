@@ -17,7 +17,6 @@ export interface ITiffin {
   isVerified?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
-  [key: string]: unknown;
 }
 
 const TiffinSchema = new Schema<ITiffin>(
@@ -25,7 +24,7 @@ const TiffinSchema = new Schema<ITiffin>(
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: "" },
     kitchenName: { type: String, trim: true, default: "" },
-    city: { type: String, required: true, trim: true, index: true },
+    city: { type: String, required: true, trim: true },
     locality: { type: String, trim: true, default: "" },
     pricePerMonth: { type: Number, required: true, min: 1 },
     mealType: { type: String, trim: true, default: "lunch_dinner" },
@@ -35,17 +34,18 @@ const TiffinSchema = new Schema<ITiffin>(
     phone: { type: String, trim: true, default: "" },
     videoUrl: { type: String, trim: true, default: "" },
     videoPublicId: { type: String, trim: true, default: "" },
-    isVerified: { type: Boolean, default: true },
+    isVerified: { type: Boolean, default: false },
   },
   {
     timestamps: true,
-    strict: false,
+    strict: true,
   }
 );
 
 TiffinSchema.index({ createdAt: -1 });
 TiffinSchema.index({ city: 1, pricePerMonth: 1 });
 TiffinSchema.index({ title: 1, city: 1 });
+TiffinSchema.index({ providerPhone: 1 });
 
 const Tiffin: Model<ITiffin> =
   mongoose.models.Tiffin || mongoose.model<ITiffin>("Tiffin", TiffinSchema);

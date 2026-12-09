@@ -24,7 +24,6 @@ export interface IProperty {
   isVerified?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
-  [key: string]: unknown;
 }
 
 const PropertySchema = new Schema<IProperty>(
@@ -32,7 +31,7 @@ const PropertySchema = new Schema<IProperty>(
     title: { type: String, required: true, trim: true },
     description: { type: String, trim: true, default: "" },
     propertyType: { type: String, trim: true, default: "single_room" },
-    city: { type: String, required: true, trim: true, index: true },
+    city: { type: String, required: true, trim: true },
     locality: { type: String, trim: true, default: "" },
     address: { type: String, trim: true, default: "" },
     rent: { type: Number, required: true, min: 1 },
@@ -49,17 +48,18 @@ const PropertySchema = new Schema<IProperty>(
     amenities: { type: [String], default: [] },
     genderPreference: { type: String, trim: true, default: "any" },
     furnishing: { type: String, trim: true, default: "unfurnished" },
-    isVerified: { type: Boolean, default: true },
+    isVerified: { type: Boolean, default: false },
   },
   {
     timestamps: true,
-    strict: false,
+    strict: true,
   }
 );
 
 PropertySchema.index({ createdAt: -1 });
 PropertySchema.index({ city: 1, rent: 1 });
 PropertySchema.index({ title: 1, city: 1 });
+PropertySchema.index({ ownerPhone: 1 });
 
 const Property: Model<IProperty> =
   mongoose.models.Property || mongoose.model<IProperty>("Property", PropertySchema);

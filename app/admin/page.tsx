@@ -1,55 +1,93 @@
 "use client";
-import { useEffect, useState } from "react";
+
+import React, { useEffect, useState } from "react";
+
+interface AdminOverviewData {
+  properties: Record<string, unknown>[];
+  tiffins: Record<string, unknown>[];
+  proofs: Record<string, unknown>[];
+}
 
 export default function AdminControlPage() {
-  const [data, setData] = useState<{
-    properties: Record<string, unknown>[];
-    tiffins: Record<string, unknown>[];
-    proofs: Record<string, unknown>[];
-  }>({ properties: [], tiffins: [], proofs: [] });
+  const [data, setData] = useState<AdminOverviewData>({
+    properties: [],
+    tiffins: [],
+    proofs: [],
+  });
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
+  const [errorMsg, setErrorMsg] = useState("");
 
   async function refresh() {
     setLoading(true);
+    setErrorMsg("");
     try {
-      const res = await fetch("/api/admin");
-      const json = await res.json();
-      setData({
-        properties: json.properties || [],
-        tiffins: json.tiffins || [],
-        proofs: json.proofs || [],
+      const res = await fetch("/api/admin", {
+        cache: "no-store",
+        credentials: "include",
       });
-    } catch {
-      setNotice("Could not load platform records.");
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        properties?: Record<string, unknown>[];
+        tiffins?: Record<string, unknown>[];
+        proofs?: Record<string, unknown>[];
+      };
+
+      if (!res.ok) {
+        setErrorMsg(json.error || `Could not load platform records (${res.status}).`);
+        setData({ properties: [], tiffins: [], proofs: [] });
+        return;
+      }
+
+      setData({
+        properties: Array.isArray(json.properties) ? json.properties : [],
+        tiffins: Array.isArray(json.tiffins) ? json.tiffins : [],
+        proofs: Array.isArray(json.proofs) ? json.proofs : [],
+      });
+    } catch (err) {
+      console.error("[AdminControlPage] Failed to load overview:", err);
+      setErrorMsg("Could not load platform records.");
     } finally {
       setLoading(false);
     }
   }
 
   useEffect(() => {
-    refresh();
+    void refresh();
   }, []);
 
   async function handleDelete(type: "property" | "tiffin", id: string, label: string) {
-    if (!window.confirm(`Delete ${type}: "${label}" permanently?`)) return;
+    if (!id) return;
+    if (!window.confirm(`Delete ${type}: "${label}" permanently?`)) {
+      return;
+    }
+
     setNotice("");
+    setErrorMsg("");
     setBusyId(id);
+
     try {
-      const res = await fetch("/api/admin?type=" + type + "&id=" + encodeURIComponent(id), {
-        method: "DELETE",
-        headers: { "x-user-role": "admin" },
-      });
+      const res = await fetch(
+        `/api/admin?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`,
+        {
+          method: "DELETE",
+          credentials: "include",
+        }
+      );
+
+      const payload = (await res.json().catch(() => ({}))) as { error?: string };
+
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setNotice(err.error || "Could not remove item.");
+        setErrorMsg(payload.error || `Could not remove item (${res.status}).`);
         return;
       }
+
       setNotice("Removed successfully.");
       await refresh();
-    } catch {
-      setNotice("Network error while removing item.");
+    } catch (err) {
+      console.error("[AdminControlPage] Delete failed:", err);
+      setErrorMsg("Network error while removing item.");
     } finally {
       setBusyId(null);
     }
@@ -70,7 +108,7 @@ export default function AdminControlPage() {
 
         <div className="grid grid-cols-3 gap-4 mt-6">
           <div className="bg-white/10 rounded-2xl p-4">
-            <div className="text-xs text-teal-200">Verified Rooms</div>
+            <div className="text-xs text-teal-200">Listed Rooms</div>
             <div className="text-2xl font-extrabold">{data.properties.length}</div>
           </div>
           <div className="bg-white/10 rounded-2xl p-4">
@@ -90,54 +128,94 @@ export default function AdminControlPage() {
         </div>
       )}
 
+      {errorMsg && (
+        <div className="bg-red-50 border border-red-300 text-red-900 text-xs font-bold px-4 py-3 rounded-2xl">
+          {errorMsg}
+        </div>
+      )}
+
       {loading ? (
-        <div className="text-center py-8 text-sm font-semibold text-slate-600">Loading platform records...</div>
+        <div className="text-center py-8 text-sm font-semibold text-slate-600">
+          Loading platform records...
+        </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <section className="bg-white border-2 border-slate-200 rounded-2xl p-5 space-y-3">
-            <h2 className="font-extrabold text-slate-900">Listed Rooms ({data.properties.length})</h2>
-            {data.properties.map((p) => {
-              const id = String(p._id);
-              const title = String(p.title);
-              return (
-                <div key={id} className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="font-bold text-slate-900">{title}</div>
-                    <div className="text-slate-600">{String(p.city)} • ₹{String(p.rent)}/mo • Owner: {String(p.ownerName)}</div>
-                  </div>
-                  <button
-                    disabled={busyId === id}
-                    onClick={() => handleDelete("property", id, title)}
-                    className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+            <h2 className="font-extrabold text-slate-900">
+              Listed Rooms ({data.properties.length})
+            </h2>
+            {data.properties.length === 0 ? (
+              <p className="text-xs text-slate-500">No rooms available or restricted by admin auth.</p>
+            ) : (
+              data.properties.map((p) => {
+                const id = String(p._id ?? "");
+                const title = String(p.title ?? "Untitled Room");
+                const city = String(p.city ?? "");
+                const rent = Number(p.rent ?? 0);
+                const ownerName = String(p.ownerName ?? "Owner");
+
+                return (
+                  <div
+                    key={id || title}
+                    className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
                   >
-                    {busyId === id ? "Removing..." : "Remove"}
-                  </button>
-                </div>
-              );
-            })}
+                    <div>
+                      <div className="font-bold text-slate-900">{title}</div>
+                      <div className="text-slate-600">
+                        {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner: {ownerName}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!id || busyId === id}
+                      onClick={() => void handleDelete("property", id, title)}
+                      className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      {busyId === id ? "Removing..." : "Remove"}
+                    </button>
+                  </div>
+                );
+              })
+            )}
           </section>
 
           <section className="bg-white border-2 border-slate-200 rounded-2xl p-5 space-y-3">
-            <h2 className="font-extrabold text-slate-900">Listed Tiffin Services ({data.tiffins.length})</h2>
-            {data.tiffins.map((tf) => {
-              const id = String(tf._id);
-              const kitchen = String(tf.kitchenName);
-              return (
-                <div key={id} className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
-                  <div>
-                    <div className="font-bold text-slate-900">{kitchen}</div>
-                    <div className="text-slate-600">{String(tf.city)} • ₹{String(tf.monthlyPrice)}/mo • {String(tf.providerName)}</div>
-                  </div>
-                  <button
-                    disabled={busyId === id}
-                    onClick={() => handleDelete("tiffin", id, kitchen)}
-                    className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+            <h2 className="font-extrabold text-slate-900">
+              Listed Tiffin Services ({data.tiffins.length})
+            </h2>
+            {data.tiffins.length === 0 ? (
+              <p className="text-xs text-slate-500">No tiffin services available or restricted by admin auth.</p>
+            ) : (
+              data.tiffins.map((tf) => {
+                const id = String(tf._id ?? "");
+                const kitchen = String(tf.kitchenName || tf.title || "Tiffin Kitchen");
+                const city = String(tf.city ?? "");
+                const monthly = Number(tf.pricePerMonth ?? tf.monthlyPrice ?? 0);
+                const providerName = String(tf.providerName ?? "Provider");
+
+                return (
+                  <div
+                    key={id || kitchen}
+                    className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
                   >
-                    {busyId === id ? "Removing..." : "Remove"}
-                  </button>
-                </div>
-              );
-            })}
+                    <div>
+                      <div className="font-bold text-slate-900">{kitchen}</div>
+                      <div className="text-slate-600">
+                        {city} • ₹{monthly.toLocaleString("en-IN")}/mo • {providerName}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      disabled={!id || busyId === id}
+                      onClick={() => void handleDelete("tiffin", id, kitchen)}
+                      className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                    >
+                      {busyId === id ? "Removing..." : "Remove"}
+                    </button>
+                  </div>
+                );
+              })
+            )}
           </section>
         </div>
       )}

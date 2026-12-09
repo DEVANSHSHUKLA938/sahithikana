@@ -18,53 +18,95 @@ const NAV_ITEMS = [
 const ROLES = ["tenant", "owner", "admin"] as const;
 type ActiveRole = (typeof ROLES)[number];
 
+interface LangContextShape {
+  lang?: unknown;
+  setLang?: unknown;
+  t?: unknown;
+}
+
+function getDictValue(t: unknown, key: string): string | undefined {
+  if (!t || typeof t !== "object") return undefined;
+  const record = t as Record<string, unknown>;
+  const val = record[key];
+  return typeof val === "string" ? val : undefined;
+}
+
 function NavbarInner() {
   const pathname = usePathname();
-  const { lang, setLang, t } = useLang();
-  const currentLang = String(lang || "en");
+  const ctx = useLang() as unknown as LangContextShape;
+
+  const currentLang = typeof ctx?.lang === "string" && ctx.lang ? ctx.lang : "en";
+  const isHindi = currentLang === "hi";
+  const dict = ctx?.t;
+
   const [role, setRole] = useState<string>("");
 
   useEffect(() => {
     try {
       const savedRole = window.localStorage.getItem("sahithikana_role");
-      if (savedRole) setRole(savedRole);
-    } catch {
-      // ignore storage errors
+      if (savedRole) {
+        setRole(savedRole);
+      }
+    } catch (error) {
+      console.error("[Navbar] Failed to read role from localStorage:", error);
     }
   }, []);
 
-  const handleCycleRole = () => {
-    const idx = ROLES.indexOf(role as ActiveRole);
-    const nextRole = ROLES[(idx + 1) % ROLES.length];
+  const persistRole = (nextRole: string) => {
     setRole(nextRole);
     try {
-      window.localStorage.setItem("sahithikana_role", nextRole);
-    } catch {
-      // ignore storage errors
+      if (nextRole) {
+        window.localStorage.setItem("sahithikana_role", nextRole);
+      } else {
+        window.localStorage.removeItem("sahithikana_role");
+      }
+      window.dispatchEvent(new Event("sahithikana-role-change"));
+    } catch (error) {
+      console.error("[Navbar] Failed to persist role in localStorage:", error);
     }
   };
 
+  const handleCycleRole = () => {
+    const currentIndex = ROLES.indexOf(role as ActiveRole);
+    const nextRole = ROLES[(currentIndex + 1) % ROLES.length];
+    persistRole(nextRole);
+  };
+
   const handleExitRole = () => {
-    setRole("");
-    try {
-      window.localStorage.removeItem("sahithikana_role");
-    } catch {
-      // ignore storage errors
+    persistRole("");
+  };
+
+  const handleLanguageChange = (nextLang: string) => {
+    if (typeof ctx?.setLang === "function") {
+      (ctx.setLang as (code: string) => void)(nextLang);
     }
   };
+
+  const tagline = getDictValue(dict, "tagline");
+  const rolePrefix =
+    getDictValue(dict, "navRoleLabel") || (isHindi ? "रोल" : "Role");
+  const defaultRoleButtonText =
+    getDictValue(dict, "navSwitchRole") ||
+    getDictValue(dict, "loginJoin") ||
+    (isHindi ? "लॉगिन / जुड़ें" : "Login / Join");
+  const roleButtonText = role
+    ? `${rolePrefix}: ${role.toUpperCase()}`
+    : defaultRoleButtonText;
+  const exitButtonText =
+    getDictValue(dict, "navExit") || (isHindi ? "बाहर निकलें" : "Exit");
 
   return (
     <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
       <div className="flex flex-wrap items-center gap-5">
         <Link href="/" className="flex items-center">
-          <BrandLogo subtitle={t?.tagline} />
+          <BrandLogo subtitle={tagline} />
         </Link>
 
         <nav className="flex flex-wrap items-center gap-2 text-sm font-medium">
           {NAV_ITEMS.map((item) => {
             const isActive =
-              item.href === "/" ? pathname === "/" : pathname?.startsWith(item.href);
-            const label = currentLang === "hi" ? item.hiFallback : item.fallback;
+              item.href === "/" ? pathname === "/" : Boolean(pathname?.startsWith(item.href));
+            const label = isHindi ? item.hiFallback : item.fallback;
             return (
               <Link
                 key={item.href}
@@ -85,7 +127,7 @@ function NavbarInner() {
       <div className="flex flex-wrap items-center gap-2">
         <LanguageSwitcherBar
           value={currentLang}
-          onChange={(nextLang) => setLang(nextLang as any)}
+          onChange={handleLanguageChange}
         />
 
         <button
@@ -93,7 +135,7 @@ function NavbarInner() {
           onClick={handleCycleRole}
           className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
         >
-          {role ? `${t?.navSwitchRole || "Role"}: ${role.toUpperCase()}` : (t?.navSwitchRole || "Switch Role / Login")}
+          {roleButtonText}
         </button>
 
         {role && (
@@ -102,7 +144,7 @@ function NavbarInner() {
             onClick={handleExitRole}
             className="rounded-lg bg-slate-200 px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-300 cursor-pointer"
           >
-            {t?.navExit || "Exit"}
+            {exitButtonText}
           </button>
         )}
       </div>

@@ -12,14 +12,28 @@ export interface RateLimitResult {
   resetAt: number;
 }
 
+const DEV_FALLBACK_SECRET = "sahithikana-dev-fallback-secret-change-in-prod";
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
 
+let warnedInProd = false;
+
 function getSigningSecret(): string {
-  return (
-    process.env.SESSION_SECRET ||
-    process.env.ADMIN_API_KEY ||
-    "sahithikana-dev-fallback-secret-change-in-prod"
-  );
+  const configuredSecret = process.env.SESSION_SECRET || process.env.ADMIN_API_KEY;
+  if (configuredSecret && configuredSecret.trim().length > 0) {
+    return configuredSecret.trim();
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    if (!warnedInProd) {
+      warnedInProd = true;
+      console.error(
+        "[lib/sessionSecurity] Missing SESSION_SECRET and ADMIN_API_KEY in production; refusing insecure fallback signing."
+      );
+    }
+    throw new Error("Missing SESSION_SECRET or ADMIN_API_KEY in production environment");
+  }
+
+  return DEV_FALLBACK_SECRET;
 }
 
 function toBase64Url(input: string): string {
@@ -57,17 +71,17 @@ export function verifySessionToken(
   const [encodedBody, providedSig] = parts;
   if (!encodedBody || !providedSig) return null;
 
-  const expectedSig = crypto
-    .createHmac("sha256", getSigningSecret())
-    .update(encodedBody)
-    .digest("base64url");
-
-  const sigBuf = Buffer.from(providedSig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length) return null;
-  if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
-
   try {
+    const expectedSig = crypto
+      .createHmac("sha256", getSigningSecret())
+      .update(encodedBody)
+      .digest("base64url");
+
+    const sigBuf = Buffer.from(providedSig);
+    const expBuf = Buffer.from(expectedSig);
+    if (sigBuf.length !== expBuf.length) return null;
+    if (!crypto.timingSafeEqual(sigBuf, expBuf)) return null;
+
     const parsed = JSON.parse(fromBase64Url(encodedBody)) as SignedSessionPayload;
     const nowSec = Math.floor(Date.now() / 1000);
     if (!parsed || typeof parsed.sub !== "string" || typeof parsed.exp !== "number") {
@@ -76,7 +90,8 @@ export function verifySessionToken(
     if (parsed.exp <= nowSec) return null;
     if (!["user", "owner", "admin"].includes(parsed.role)) return null;
     return parsed;
-  } catch {
+  } catch (error) {
+    console.error("[lib/sessionSecurity] Session token verification failed:", error);
     return null;
   }
 }
@@ -87,6 +102,15 @@ export function checkRateLimit(
   windowMs = 60_000
 ): RateLimitResult {
   const now = Date.now();
+
+  if (rateBuckets.size > 500) {
+    for (const [bucketKey, bucketValue] of rateBuckets.entries()) {
+      if (bucketValue.resetAt <= now) {
+        rateBuckets.delete(bucketKey);
+      }
+    }
+  }
+
   const existing = rateBuckets.get(key);
 
   if (!existing || existing.resetAt <= now) {
