@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="stTeal" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0F766E" />
+      <stop offset="100%" stop-color="#065F46" />
+    </linearGradient>
+    <linearGradient id="stCoral" x1="22" y1="26" x2="46" y2="46" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F97316" />
+      <stop offset="100%" stop-color="#EA580C" />
+    </linearGradient>
+  </defs>
+  <!-- Location Pin + Shield Base -->
+  <path d="M32 4C18.745 4 8 14.52 8 27.5C8 42.8 27.6 57.2 30.6 59.3C31.44 59.9 32.56 59.9 33.4 59.3C36.4 57.2 56 42.8 56 27.5C56 14.52 45.255 4 32 4Z" fill="url(#stTeal)" />
+  <!-- Crisp Home Roof Inside -->
+  <path d="M19 27.5L32 16.5L45 27.5" stroke="#FFFFFF" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Sahi (Verified Checkmark) in Coral-Orange -->
+  <path d="M24.5 31.5L29.8 36.8L41 25.5" stroke="url(#stCoral)" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round" />
+  <!-- Beacon Dot -->
+  <circle cx="32" cy="11.5" r="2.3" fill="#FDBA74" />
+</svg>
