@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useLang } from "@/components/LangContext";
+import type { LangCode } from "@/i18n/dictionaries";
 import { type LangPack, type SupportedLang } from "@/lib/i18nAll7";
 import {
   extractSpokenAmount,
@@ -21,6 +23,7 @@ import {
 
 export interface UseSahiThikanaUiReturn {
   lang: SupportedLang;
+  setLang: (nextLang: string) => void;
   setLanguage: (nextLang: string) => void;
   pack: LangPack;
   uploadPhase: UploadPhase;
@@ -46,19 +49,27 @@ export function useSahiThikanaUi(
   initialLang?: string | null,
   session?: SessionLike | null
 ): UseSahiThikanaUiReturn {
-  const [lang, setLang] = useState<SupportedLang>(() => normalizeLang(initialLang));
+  const { lang: contextLang, setLang: setContextLang } = useLang();
   const [uploadPhase, setUploadPhase] = useState<UploadPhase>("idle");
   const [uploadMessage, setUploadMessage] = useState<string>("");
 
   useEffect(() => {
     if (initialLang) {
-      setLang(normalizeLang(initialLang));
+      const normalized = normalizeLang(initialLang);
+      if (normalized !== normalizeLang(contextLang)) {
+        setContextLang(normalized as LangCode);
+      }
     }
-  }, [initialLang]);
+  }, [initialLang, contextLang, setContextLang]);
 
-  const setLanguage = useCallback((nextLang: string) => {
-    setLang(normalizeLang(nextLang));
-  }, []);
+  const lang = normalizeLang(contextLang);
+
+  const setLanguage = useCallback(
+    (nextLang: string) => {
+      setContextLang(normalizeLang(nextLang) as LangCode);
+    },
+    [setContextLang]
+  );
 
   const pack = useMemo<LangPack>(() => getLangPack(lang), [lang]);
 
@@ -134,6 +145,7 @@ export function useSahiThikanaUi(
 
   return {
     lang,
+    setLang: setLanguage,
     setLanguage,
     pack,
     uploadPhase,

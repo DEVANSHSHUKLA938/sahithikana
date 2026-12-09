@@ -3,7 +3,8 @@
 import React, { Suspense } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LanguageSwitcherBar, useSahiThikanaUi } from "@/components/SahiThikanaControls";
+import { useLang } from "@/components/LangContext";
+import { LanguageSwitcherBar } from "@/components/SahiThikanaControls";
 
 const NAV_ITEMS = [
   { href: "/", fallback: "Home", hiFallback: "होम" },
@@ -15,16 +16,11 @@ const NAV_ITEMS = [
 
 function NavbarInner() {
   const pathname = usePathname();
-  const ui = useSahiThikanaUi() as {
-    lang?: string;
-    setLang?: (nextLang: string) => void;
-  };
-  const currentLang = String(ui.lang || "en");
+  const { lang, setLang } = useLang();
+  const currentLang = String(lang || "en");
 
   const handleLangChange = (nextLang: string) => {
-    if (typeof ui.setLang === "function") {
-      ui.setLang(nextLang);
-    }
+    setLang(nextLang as any);
   };
 
   return (
