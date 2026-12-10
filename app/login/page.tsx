@@ -7,6 +7,7 @@ import {
   ShieldCheck,
   UserCheck,
   Building2,
+  UtensilsCrossed,
   Phone,
   User,
   ArrowRight,
@@ -15,16 +16,28 @@ import {
   VolumeX,
   Mic,
   MicOff,
+  FileBadge2,
 } from "lucide-react";
 import { useLang } from "@/components/LangContext";
+
+export type UserRole = "tenant" | "owner" | "tiffin";
+export type VerificationStatus =
+  | "pending_verification"
+  | "verified"
+  | "rejected_broker";
 
 interface AuthUser {
   _id?: string;
   name?: string;
   phone?: string;
-  role?: string;
+  role?: UserRole | string;
   parentPhone?: string;
   preferredLang?: string;
+  nonBrokerDeclared?: boolean;
+  verificationStatus?: VerificationStatus | string;
+  verificationProof?: string;
+  businessOrKitchenName?: string;
+  serviceArea?: string;
 }
 
 interface AuthResponse {
@@ -139,6 +152,13 @@ function normalizeLang(raw: string | null | undefined): AppLang {
   return "en";
 }
 
+function normalizeRole(raw: string | null | undefined): UserRole {
+  if (raw === "owner" || raw === "tiffin" || raw === "tenant") {
+    return raw;
+  }
+  return "tenant";
+}
+
 function sanitizeNextPath(rawNext: string | null): string {
   if (!rawNext || !rawNext.startsWith("/") || rawNext.startsWith("//")) {
     return "/";
@@ -146,16 +166,24 @@ function sanitizeNextPath(rawNext: string | null): string {
   return rawNext;
 }
 
-function buildVoiceGuideText(selectedRole: "tenant" | "owner"): string {
+function buildVoiceGuideText(selectedRole: UserRole): string {
   if (selectedRole === "owner") {
     return (
-      "Property Owner login selected. Tap the mic button next to Name or Mobile Number " +
-      "to fill fields by speaking, choose your language, and tap Continue as Property Owner."
+      "Property Owner login selected. Enter your name, 10 digit mobile number, " +
+      "property name, locality, and ownership proof, confirm you are not a broker, " +
+      "and tap Continue as Property Owner."
+    );
+  }
+  if (selectedRole === "tiffin") {
+    return (
+      "Tiffin Service login selected. Enter your name, 10 digit mobile number, " +
+      "kitchen name, delivery area, and hygiene or registration proof, confirm you " +
+      "are not a broker, and tap Continue as Tiffin Service."
     );
   }
   return (
-    "Student or Tenant login selected. Tap the mic button next to Name or Mobile Number " +
-    "to speak your details, or type them directly. Parent mobile is optional."
+    "Tenant login selected. Enter your full name and 10 digit mobile number. " +
+    "Parent mobile number is optional. Choose your language and tap Continue as Tenant."
   );
 }
 
@@ -167,15 +195,18 @@ function LoginFormContent() {
   const nextParam = sanitizeNextPath(searchParams.get("next"));
   const requestedRole = searchParams.get("role");
 
-  const [role, setRole] = useState<"tenant" | "owner">(
-    requestedRole === "owner" ? "owner" : "tenant"
-  );
+  const [role, setRole] = useState<UserRole>(normalizeRole(requestedRole));
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [parentPhone, setParentPhone] = useState("");
   const [preferredLang, setPreferredLang] = useState<AppLang>(
     normalizeLang(lang)
   );
+
+  const [businessOrKitchenName, setBusinessOrKitchenName] = useState("");
+  const [serviceArea, setServiceArea] = useState("");
+  const [verificationProof, setVerificationProof] = useState("");
+  const [nonBrokerDeclared, setNonBrokerDeclared] = useState(false);
 
   const [existingUser, setExistingUser] = useState<AuthUser | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -235,11 +266,23 @@ function LoginFormContent() {
           if (data.user.name) setName(data.user.name);
           if (data.user.phone) setPhone(data.user.phone);
           if (data.user.parentPhone) setParentPhone(data.user.parentPhone);
-          if (data.user.role === "owner" || data.user.role === "tenant") {
-            setRole(data.user.role);
+          if (data.user.role) {
+            setRole(normalizeRole(data.user.role));
           }
           if (data.user.preferredLang) {
             setPreferredLang(normalizeLang(data.user.preferredLang));
+          }
+          if (data.user.businessOrKitchenName) {
+            setBusinessOrKitchenName(data.user.businessOrKitchenName);
+          }
+          if (data.user.serviceArea) {
+            setServiceArea(data.user.serviceArea);
+          }
+          if (data.user.verificationProof) {
+            setVerificationProof(data.user.verificationProof);
+          }
+          if (typeof data.user.nonBrokerDeclared === "boolean") {
+            setNonBrokerDeclared(data.user.nonBrokerDeclared);
           }
         }
       } catch {
@@ -252,7 +295,7 @@ function LoginFormContent() {
     };
   }, []);
 
-  function speakLoginGuide(targetRole: "tenant" | "owner" = role) {
+  function speakLoginGuide(targetRole: UserRole = role) {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) {
       setVoiceSupported(false);
       setVoiceNote("Voice guidance is not supported on this browser.");
@@ -262,7 +305,9 @@ function LoginFormContent() {
     const synth = window.speechSynthesis;
     synth.cancel();
 
-    const utterance = new SpeechSynthesisUtterance(buildVoiceGuideText(targetRole));
+    const utterance = new SpeechSynthesisUtterance(
+      buildVoiceGuideText(targetRole)
+    );
     utterance.lang = "en-IN";
     utterance.rate = 0.96;
     utterance.onstart = () => {
@@ -359,7 +404,9 @@ function LoginFormContent() {
           setParentPhone(digits);
           setMicNote(`Filled Parent Mobile: ${digits}`);
         } else {
-          setMicNote(`Heard "${spokenText}". Please speak or type parent mobile digits.`);
+          setMicNote(
+            `Heard "${spokenText}". Please speak or type parent mobile digits.`
+          );
         }
       }
     };
@@ -368,7 +415,9 @@ function LoginFormContent() {
       setListeningField(null);
       recognitionRef.current = null;
       if (event.error === "not-allowed") {
-        setMicNote("Microphone permission denied. Allow mic in browser or type.");
+        setMicNote(
+          "Microphone permission denied. Allow mic in browser or type."
+        );
       } else {
         setMicNote("Voice capture interrupted. Tap mic to try again.");
       }
@@ -399,8 +448,9 @@ function LoginFormContent() {
     }
   }
 
-  function handleRoleSelect(nextRole: "tenant" | "owner") {
+  function handleRoleSelect(nextRole: UserRole) {
     setRole(nextRole);
+    setErrorMsg("");
     if (voiceSupported) {
       speakLoginGuide(nextRole);
     }
@@ -414,6 +464,9 @@ function LoginFormContent() {
     const trimmedName = name.trim();
     const cleanPhone = phone.replace(/\D/g, "").slice(0, 10);
     const cleanParent = parentPhone.replace(/\D/g, "").slice(0, 10);
+    const cleanBusinessOrKitchen = businessOrKitchenName.trim();
+    const cleanArea = serviceArea.trim();
+    const cleanProof = verificationProof.trim();
 
     if (trimmedName.length < 2) {
       setErrorMsg("Please enter your full name (at least 2 characters).");
@@ -422,6 +475,39 @@ function LoginFormContent() {
     if (cleanPhone.length !== 10) {
       setErrorMsg("Please enter a valid 10-digit mobile number.");
       return;
+    }
+
+    if (role === "owner" || role === "tiffin") {
+      if (cleanBusinessOrKitchen.length < 2) {
+        setErrorMsg(
+          role === "owner"
+            ? "Please enter your property or building name."
+            : "Please enter your home/commercial kitchen name."
+        );
+        return;
+      }
+      if (cleanArea.length < 2) {
+        setErrorMsg(
+          role === "owner"
+            ? "Please enter your property city and locality."
+            : "Please enter your tiffin delivery locality and city."
+        );
+        return;
+      }
+      if (cleanProof.length < 4) {
+        setErrorMsg(
+          role === "owner"
+            ? "Please enter ownership / electricity bill / ID proof reference."
+            : "Please enter kitchen hygiene / FSSAI / local address proof reference."
+        );
+        return;
+      }
+      if (!nonBrokerDeclared) {
+        setErrorMsg(
+          "You must confirm the Anti-Broker & Direct Provider Declaration to continue."
+        );
+        return;
+      }
     }
 
     setSubmitting(true);
@@ -439,6 +525,10 @@ function LoginFormContent() {
           role,
           parentPhone: cleanParent,
           preferredLang,
+          businessOrKitchenName: role === "tenant" ? "" : cleanBusinessOrKitchen,
+          serviceArea: role === "tenant" ? "" : cleanArea,
+          verificationProof: role === "tenant" ? "" : cleanProof,
+          nonBrokerDeclared: role === "tenant" ? true : nonBrokerDeclared,
         }),
       });
 
@@ -453,7 +543,17 @@ function LoginFormContent() {
         window.speechSynthesis.cancel();
       }
       window.dispatchEvent(new Event("sahithikana-auth-change"));
-      router.push(nextParam);
+
+      const destination =
+        nextParam !== "/"
+          ? nextParam
+          : role === "owner"
+          ? "/owner/list"
+          : role === "tiffin"
+          ? "/tiffin"
+          : "/";
+
+      router.push(destination);
       router.refresh();
     } catch (err) {
       console.error("[LoginPage] Submit error:", err);
@@ -463,18 +563,19 @@ function LoginFormContent() {
   }
 
   return (
-    <main className="max-w-xl mx-auto px-4 py-8 sm:py-12">
+    <main className="max-w-2xl mx-auto px-4 py-8 sm:py-12">
       <div className="bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
         <div className="space-y-2">
           <div className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider bg-teal-50 text-teal-800 border border-teal-200 px-3 py-1 rounded-full">
             <ShieldCheck className="w-3.5 h-3.5" />
-            SahiThikana Account Access
+            SahiThikana Zero-Brokerage Role Entry
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900">
             Sign In or Create Account
           </h1>
           <p className="text-xs sm:text-sm text-slate-600">
-            Use voice guidance or speak into the mic buttons to fill your details easily.
+            Choose your role first. Property Owners and Tiffin Services must pass
+            anti-broker declaration and verification before full publishing access.
           </p>
         </div>
 
@@ -532,6 +633,11 @@ function LoginFormContent() {
                 <span className="font-bold uppercase">
                   {existingUser.role || "tenant"}
                 </span>
+                {existingUser.role !== "tenant" && (
+                  <span className="ml-1 text-xs font-semibold">
+                    [{existingUser.verificationStatus || "pending_verification"}]
+                  </span>
+                )}
               </div>
             </div>
             <Link
@@ -546,13 +652,13 @@ function LoginFormContent() {
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
             <label className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">
-              1. Select Account Type
+              1. Select Your Role
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <button
                 type="button"
                 onClick={() => handleRoleSelect("tenant")}
-                className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition cursor-pointer ${
+                className={`flex items-start gap-2.5 p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${
                   role === "tenant"
                     ? "border-teal-700 bg-teal-50/70"
                     : "border-slate-200 bg-white hover:border-slate-300"
@@ -565,10 +671,10 @@ function LoginFormContent() {
                 />
                 <div>
                   <div className="text-sm font-extrabold text-slate-900">
-                    Student / Tenant
+                    Tenant
                   </div>
-                  <div className="text-xs text-slate-600 mt-0.5">
-                    Search verified rooms, check agreements &amp; tiffins
+                  <div className="text-[11px] text-slate-600 mt-0.5">
+                    Find verified rooms, tiffins &amp; rent protection
                   </div>
                 </div>
               </button>
@@ -576,7 +682,7 @@ function LoginFormContent() {
               <button
                 type="button"
                 onClick={() => handleRoleSelect("owner")}
-                className={`flex items-start gap-3 p-4 rounded-2xl border-2 text-left transition cursor-pointer ${
+                className={`flex items-start gap-2.5 p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${
                   role === "owner"
                     ? "border-teal-700 bg-teal-50/70"
                     : "border-slate-200 bg-white hover:border-slate-300"
@@ -591,8 +697,32 @@ function LoginFormContent() {
                   <div className="text-sm font-extrabold text-slate-900">
                     Property Owner
                   </div>
-                  <div className="text-xs text-slate-600 mt-0.5">
-                    List rooms with live video &amp; direct tenant leads
+                  <div className="text-[11px] text-slate-600 mt-0.5">
+                    Direct owner room listings (anti-broker checked)
+                  </div>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => handleRoleSelect("tiffin")}
+                className={`flex items-start gap-2.5 p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${
+                  role === "tiffin"
+                    ? "border-teal-700 bg-teal-50/70"
+                    : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <UtensilsCrossed
+                  className={`w-5 h-5 mt-0.5 shrink-0 ${
+                    role === "tiffin" ? "text-teal-700" : "text-slate-500"
+                  }`}
+                />
+                <div>
+                  <div className="text-sm font-extrabold text-slate-900">
+                    Tiffin Service
+                  </div>
+                  <div className="text-[11px] text-slate-600 mt-0.5">
+                    Real home/mess kitchen provider (verified)
                   </div>
                 </div>
               </button>
@@ -605,7 +735,7 @@ function LoginFormContent() {
                 htmlFor="login-name"
                 className="block text-xs font-bold text-slate-700"
               >
-                Full Name
+                Full Name *
               </label>
               <button
                 type="button"
@@ -649,7 +779,7 @@ function LoginFormContent() {
                 htmlFor="login-phone"
                 className="block text-xs font-bold text-slate-700"
               >
-                Mobile Number (10 digits)
+                Mobile Number (10 digits) *
               </label>
               <button
                 type="button"
@@ -690,53 +820,154 @@ function LoginFormContent() {
             </div>
           </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label
-                htmlFor="login-parent-phone"
-                className="block text-xs font-bold text-slate-700"
-              >
-                Parent / Guardian Mobile (Optional)
+          {role === "tenant" && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label
+                  htmlFor="login-parent-phone"
+                  className="block text-xs font-bold text-slate-700"
+                >
+                  Parent / Guardian Mobile (Optional)
+                </label>
+                <button
+                  type="button"
+                  onClick={() => startVoiceInput("parentPhone")}
+                  className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
+                    listeningField === "parentPhone"
+                      ? "bg-red-600 text-white"
+                      : "bg-slate-100 hover:bg-slate-200 text-slate-800"
+                  }`}
+                >
+                  {listeningField === "parentPhone" ? (
+                    <>
+                      <MicOff className="w-3 h-3" />
+                      Listening...
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="w-3 h-3" />
+                      Speak Parent No.
+                    </>
+                  )}
+                </button>
+              </div>
+              <div className="relative">
+                <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  id="login-parent-phone"
+                  type="tel"
+                  inputMode="numeric"
+                  value={parentPhone}
+                  onChange={(e) =>
+                    setParentPhone(
+                      e.target.value.replace(/\D/g, "").slice(0, 10)
+                    )
+                  }
+                  placeholder="10-digit parent number for sharing tours"
+                  className="w-full border border-slate-300 focus:border-teal-700 focus:outline-none rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900"
+                />
+              </div>
+            </div>
+          )}
+
+          {(role === "owner" || role === "tiffin") && (
+            <div className="rounded-2xl border border-amber-200 bg-amber-50/60 p-4 space-y-4">
+              <div className="flex items-center gap-2 text-xs font-extrabold uppercase tracking-wider text-amber-950">
+                <FileBadge2 className="w-4 h-4 text-amber-700 shrink-0" />
+                <span>
+                  {role === "owner"
+                    ? "Anti-Broker & Property Ownership Verification"
+                    : "Anti-Broker & Real Kitchen Provider Verification"}
+                </span>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-business-name"
+                  className="block text-xs font-bold text-slate-800 mb-1"
+                >
+                  {role === "owner"
+                    ? "Property / Building / Hostel Name *"
+                    : "Home / Commercial Kitchen Name *"}
+                </label>
+                <input
+                  id="login-business-name"
+                  type="text"
+                  required
+                  value={businessOrKitchenName}
+                  onChange={(e) => setBusinessOrKitchenName(e.target.value)}
+                  placeholder={
+                    role === "owner"
+                      ? "e.g., Shanti Niwas PG / Verma Residency"
+                      : "e.g., Annapurna Ghar Ka Khana"
+                  }
+                  className="w-full border border-slate-300 bg-white focus:border-teal-700 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-service-area"
+                  className="block text-xs font-bold text-slate-800 mb-1"
+                >
+                  {role === "owner"
+                    ? "Property Locality & City *"
+                    : "Meal Delivery Locality & City *"}
+                </label>
+                <input
+                  id="login-service-area"
+                  type="text"
+                  required
+                  value={serviceArea}
+                  onChange={(e) => setServiceArea(e.target.value)}
+                  placeholder={
+                    role === "owner"
+                      ? "e.g., Robertsganj, Sonbhadra"
+                      : "e.g., Civil Lines, Prayagraj"
+                  }
+                  className="w-full border border-slate-300 bg-white focus:border-teal-700 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-slate-900"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="login-verification-proof"
+                  className="block text-xs font-bold text-slate-800 mb-1"
+                >
+                  {role === "owner"
+                    ? "Ownership / Utility Bill / Govt ID Reference *"
+                    : "Kitchen Hygiene / FSSAI / Address Proof Reference *"}
+                </label>
+                <input
+                  id="login-verification-proof"
+                  type="text"
+                  required
+                  value={verificationProof}
+                  onChange={(e) => setVerificationProof(e.target.value)}
+                  placeholder={
+                    role === "owner"
+                      ? "e.g., Electricity bill consumer no. or house tax ID"
+                      : "e.g., FSSAI / kitchen address / live kitchen video note"
+                  }
+                  className="w-full border border-slate-300 bg-white focus:border-teal-700 focus:outline-none rounded-xl px-3.5 py-2 text-sm text-slate-900"
+                />
+              </div>
+
+              <label className="flex items-start gap-2.5 text-xs font-semibold text-slate-800 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={nonBrokerDeclared}
+                  onChange={(e) => setNonBrokerDeclared(e.target.checked)}
+                  className="mt-0.5 rounded border-slate-300"
+                />
+                <span>
+                  {role === "owner"
+                    ? "I declare I am a genuine property owner/manager, NOT a real-estate broker or middleman charging brokerage. My account starts in pending_verification until approved."
+                    : "I declare I operate a genuine tiffin/meal kitchen, NOT a food broker/aggregator middleman. My account starts in pending_verification until approved."}
+                </span>
               </label>
-              <button
-                type="button"
-                onClick={() => startVoiceInput("parentPhone")}
-                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px] font-bold transition cursor-pointer ${
-                  listeningField === "parentPhone"
-                    ? "bg-red-600 text-white"
-                    : "bg-slate-100 hover:bg-slate-200 text-slate-800"
-                }`}
-              >
-                {listeningField === "parentPhone" ? (
-                  <>
-                    <MicOff className="w-3 h-3" />
-                    Listening...
-                  </>
-                ) : (
-                  <>
-                    <Mic className="w-3 h-3" />
-                    Speak Parent No.
-                  </>
-                )}
-              </button>
             </div>
-            <div className="relative">
-              <Phone className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                id="login-parent-phone"
-                type="tel"
-                inputMode="numeric"
-                value={parentPhone}
-                onChange={(e) =>
-                  setParentPhone(
-                    e.target.value.replace(/\D/g, "").slice(0, 10)
-                  )
-                }
-                placeholder="10-digit parent number for sharing tours"
-                className="w-full border border-slate-300 focus:border-teal-700 focus:outline-none rounded-xl pl-10 pr-3.5 py-2.5 text-sm text-slate-900"
-              />
-            </div>
-          </div>
+          )}
 
           <div>
             <label
@@ -775,8 +1006,10 @@ function LoginFormContent() {
             {submitting
               ? "Signing in..."
               : role === "owner"
-              ? "Continue as Property Owner"
-              : "Continue as Student / Tenant"}
+              ? "Submit & Continue as Property Owner"
+              : role === "tiffin"
+              ? "Submit & Continue as Tiffin Service"
+              : "Continue as Tenant"}
             <ArrowRight className="w-4 h-4" />
           </button>
         </form>
@@ -785,7 +1018,7 @@ function LoginFormContent() {
           <Link href="/" className="hover:text-slate-800 font-medium">
             ← Back to Home
           </Link>
-          <span>Zero Brokerage • Verified Rooms</span>
+          <span>Zero Brokerage • Role-Verified Access</span>
         </div>
       </div>
     </main>
@@ -796,7 +1029,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <main className="max-w-xl mx-auto px-4 py-12">
+        <main className="max-w-2xl mx-auto px-4 py-12">
           <div className="bg-white border border-slate-200 rounded-3xl p-8 text-center text-sm text-slate-500">
             Loading login screen...
           </div>

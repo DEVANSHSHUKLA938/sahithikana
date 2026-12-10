@@ -11,14 +11,24 @@ import {
   Plus,
   CheckCircle2,
   X,
+  Lock,
 } from "lucide-react";
+
+type UserRole = "tenant" | "owner" | "tiffin";
+type VerificationStatus =
+  | "pending_verification"
+  | "verified"
+  | "rejected_broker";
 
 interface SessionUser {
   _id?: string;
   name?: string;
   phone?: string;
-  role?: string;
-  isVerified?: boolean;
+  role?: UserRole | string;
+  nonBrokerDeclared?: boolean;
+  verificationStatus?: VerificationStatus | string;
+  businessOrKitchenName?: string;
+  serviceArea?: string;
 }
 
 interface TiffinServiceItem {
@@ -32,7 +42,29 @@ interface TiffinServiceItem {
   ownerName?: string;
   ownerPhone?: string;
   isVerified?: boolean;
+  verificationStatus?: VerificationStatus | string;
   createdAt?: string;
+}
+
+function normalizeRole(raw: string | null | undefined): UserRole {
+  if (raw === "owner" || raw === "tiffin" || raw === "tenant") {
+    return raw;
+  }
+  return "tenant";
+}
+
+function normalizeVerification(
+  raw: string | null | undefined,
+  role: UserRole
+): VerificationStatus {
+  if (
+    raw === "verified" ||
+    raw === "rejected_broker" ||
+    raw === "pending_verification"
+  ) {
+    return raw;
+  }
+  return role === "tenant" ? "verified" : "pending_verification";
 }
 
 export default function TiffinPage() {
@@ -70,6 +102,12 @@ export default function TiffinPage() {
         if (!active) return;
         if (data.user && data.user.phone) {
           setSessionUser(data.user);
+          if (data.user.businessOrKitchenName) {
+            setKitchenName(data.user.businessOrKitchenName);
+          }
+          if (data.user.serviceArea) {
+            setLocality(data.user.serviceArea);
+          }
         } else {
           setSessionUser(null);
         }
@@ -81,8 +119,14 @@ export default function TiffinPage() {
     }
 
     void loadSession();
+
+    const handleAuthSync = () => {
+      void loadSession();
+    };
+    window.addEventListener("sahithikana-auth-change", handleAuthSync);
     return () => {
       active = false;
+      window.removeEventListener("sahithikana-auth-change", handleAuthSync);
     };
   }, []);
 
@@ -128,12 +172,37 @@ export default function TiffinPage() {
     void fetchTiffins("");
   }, []);
 
+  const isSignedIn = Boolean(sessionUser && sessionUser.phone);
+  const role: UserRole = normalizeRole(sessionUser?.role);
+  const verificationStatus: VerificationStatus = normalizeVerification(
+    sessionUser?.verificationStatus,
+    role
+  );
+
+  const isTiffinProvider = isSignedIn && role === "tiffin";
+  const isVerifiedProvider =
+    isTiffinProvider && verificationStatus === "verified";
+
   function handleOpenListTiffin() {
     setErrorBanner("");
     setStatusBanner("");
 
-    if (!sessionUser || !sessionUser.phone) {
-      router.push("/login?next=/tiffin&role=owner");
+    if (!isSignedIn) {
+      router.push("/login?next=/tiffin&role=tiffin");
+      return;
+    }
+
+    if (role !== "tiffin") {
+      setErrorBanner(
+        "Only verified Tiffin Service accounts can create or manage tiffin listings."
+      );
+      return;
+    }
+
+    if (verificationStatus !== "verified") {
+      setErrorBanner(
+        `Your Tiffin Service account status is "${verificationStatus}". Full tiffin listing unlocks once anti-broker & kitchen verification is approved.`
+      );
       return;
     }
 
@@ -150,8 +219,20 @@ export default function TiffinPage() {
     setErrorBanner("");
     setStatusBanner("");
 
-    if (!sessionUser || !sessionUser.phone) {
-      router.push("/login?next=/tiffin&role=owner");
+    if (!isSignedIn || !sessionUser?.phone) {
+      router.push("/login?next=/tiffin&role=tiffin");
+      return;
+    }
+
+    if (role !== "tiffin") {
+      setErrorBanner("Only Tiffin Service role can submit tiffin listings.");
+      return;
+    }
+
+    if (verificationStatus !== "verified") {
+      setErrorBanner(
+        `Listing blocked: verification status is "${verificationStatus}".`
+      );
       return;
     }
 
@@ -166,11 +247,15 @@ export default function TiffinPage() {
       return;
     }
     if (cleanCity.length < 2) {
-      setErrorBanner("Please enter the city name (e.g., Sonbhadra, Prayagraj, Varanasi).");
+      setErrorBanner(
+        "Please enter the city name (e.g., Sonbhadra, Prayagraj, Varanasi)."
+      );
       return;
     }
     if (!Number.isFinite(priceNum) || priceNum < 300 || priceNum > 50000) {
-      setErrorBanner("Please enter a valid monthly tiffin price between ₹300 and ₹50,000.");
+      setErrorBanner(
+        "Please enter a valid monthly tiffin price between ₹300 and ₹50,000."
+      );
       return;
     }
 
@@ -187,7 +272,7 @@ export default function TiffinPage() {
           monthlyPrice: priceNum,
           hygieneNote: cleanHygiene,
           trialAvailable,
-          ownerName: sessionUser.name || "Verified Member",
+          ownerName: sessionUser.name || "Verified Kitchen",
           ownerPhone: sessionUser.phone,
           isVerified: false,
         }),
@@ -202,7 +287,7 @@ export default function TiffinPage() {
         if (res.status === 401 || res.status === 403) {
           setErrorBanner(
             data.error ||
-              "Authentication required. Please sign in to list a tiffin service."
+              "Tiffin provider verification required to submit a tiffin listing."
           );
         } else {
           setErrorBanner(
@@ -213,9 +298,9 @@ export default function TiffinPage() {
         return;
       }
 
-      setKitchenName("");
+      setKitchenName(sessionUser.businessOrKitchenName || "");
       setCity("");
-      setLocality("");
+      setLocality(sessionUser.serviceArea || "");
       setMonthlyPrice("");
       setHygieneNote("");
       setTrialAvailable(true);
@@ -238,45 +323,75 @@ export default function TiffinPage() {
           <div className="space-y-2 max-w-2xl">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider bg-white/15 border border-white/25 px-3 py-1 rounded-full">
               <UtensilsCrossed className="w-3.5 h-3.5" />
-              Hygiene Video Verified • 3-Day Trial
+              Anti-Broker Real Kitchens • 3-Day Trial
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold">
               Verified Home-Tiffin Services
             </h1>
             <p className="text-xs sm:text-sm text-orange-50/95">
               Watch live kitchen hygiene video first, book a 3-day trial before paying
-              monthly, and connect directly with local home kitchens.
+              monthly, and connect directly with verified home kitchens.
             </p>
           </div>
 
-          <div className="shrink-0">
-            <button
-              type="button"
-              onClick={handleOpenListTiffin}
-              className="inline-flex items-center gap-2 rounded-2xl bg-white text-slate-900 hover:bg-orange-50 font-extrabold text-xs sm:text-sm px-4 py-3 shadow-sm transition cursor-pointer"
-            >
-              <Plus className="w-4 h-4 text-orange-600" />
-              + List Your Tiffin
-            </button>
-          </div>
+          {isTiffinProvider && (
+            <div className="shrink-0">
+              {isVerifiedProvider ? (
+                <button
+                  type="button"
+                  onClick={handleOpenListTiffin}
+                  className="inline-flex items-center gap-2 rounded-2xl bg-white text-slate-900 hover:bg-orange-50 font-extrabold text-xs sm:text-sm px-4 py-3 shadow-sm transition cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 text-orange-600" />
+                  + List Your Tiffin
+                </button>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 rounded-2xl bg-slate-950/45 border border-white/25 text-white font-bold text-xs px-4 py-3">
+                  <Lock className="w-4 h-4 text-amber-300" />
+                  Status: {verificationStatus}
+                </span>
+              )}
+            </div>
+          )}
         </div>
       </section>
 
-      {!checkingAuth && (!sessionUser || !sessionUser.phone) && (
+      {!checkingAuth && !isSignedIn && (
         <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950">
             <ShieldAlert className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
             <div>
-              <span className="font-bold">Account Required to List Tiffins:</span>{" "}
-              Browsing is open, but listing a tiffin requires a signed-in account and
-              goes through verification before being marked verified.
+              <span className="font-bold">Tiffin Provider Login Required to List:</span>{" "}
+              Tenants can browse tiffins freely. Real kitchen providers must sign in
+              as Tiffin Service and pass anti-broker verification to list.
             </div>
           </div>
           <Link
-            href="/login?next=/tiffin&role=owner"
+            href="/login?next=/tiffin&role=tiffin"
             className="inline-flex items-center justify-center rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold px-3.5 py-2 shrink-0"
           >
-            Sign In to List
+            Tiffin Service Sign In
+          </Link>
+        </div>
+      )}
+
+      {!checkingAuth && isTiffinProvider && !isVerifiedProvider && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950">
+            <Lock className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
+            <div>
+              <span className="font-bold uppercase">
+                Verification Status: {verificationStatus}
+              </span>{" "}
+              — Anti-broker &amp; kitchen details are under review. Tiffin creation
+              and management unlock once verified.
+            </div>
+          </div>
+          <Link
+            href="/login?role=tiffin"
+            className="inline-flex items-center justify-center rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold px-3.5 py-2 shrink-0"
+          >
+            Review Verification Details
           </Link>
         </div>
       )}
@@ -294,18 +409,18 @@ export default function TiffinPage() {
         </div>
       )}
 
-      {showCreateForm && sessionUser && sessionUser.phone && (
+      {showCreateForm && isVerifiedProvider && sessionUser?.phone && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h2 className="text-lg font-extrabold text-slate-900">
-                Submit Home-Tiffin Service for Verification
+                Create / Submit Home-Tiffin Listing
               </h2>
               <p className="text-xs text-slate-600">
-                Submitting as{" "}
-                <span className="font-bold">{sessionUser.name || "Member"}</span> (
-                {sessionUser.phone}). New submissions start as{" "}
-                <span className="font-bold text-amber-700">Pending Verification</span>.
+                Verified Tiffin Provider:{" "}
+                <span className="font-bold">{sessionUser.name || "Provider"}</span> (
+                {sessionUser.phone}). New listings start as{" "}
+                <span className="font-bold text-amber-700">Pending Review</span>.
               </p>
             </div>
             <button
@@ -318,7 +433,10 @@ export default function TiffinPage() {
             </button>
           </div>
 
-          <form onSubmit={handleCreateTiffin} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <form
+            onSubmit={handleCreateTiffin}
+            className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+          >
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
                 Kitchen / Tiffin Name *
@@ -349,7 +467,7 @@ export default function TiffinPage() {
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Locality / Area
+                Locality / Delivery Area
               </label>
               <input
                 type="text"
@@ -405,7 +523,7 @@ export default function TiffinPage() {
                 disabled={submitting}
                 className="inline-flex items-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold px-5 py-2.5 cursor-pointer"
               >
-                {submitting ? "Submitting..." : "Submit for Verification"}
+                {submitting ? "Submitting..." : "Submit Tiffin Listing"}
               </button>
             </div>
           </form>
@@ -444,18 +562,20 @@ export default function TiffinPage() {
             No Home-Tiffin Services Listed Yet
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
-            Click &apos;+ List Your Tiffin&apos; above to add local verified kitchens with
-            a 3-second video.
+            Verified Tiffin Service accounts can publish local real kitchens once
+            anti-broker &amp; kitchen verification is approved.
           </p>
-          <div>
-            <button
-              type="button"
-              onClick={handleOpenListTiffin}
-              className="inline-flex items-center gap-2 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm px-5 py-3 cursor-pointer"
-            >
-              + List Your Tiffin
-            </button>
-          </div>
+          {isVerifiedProvider && (
+            <div>
+              <button
+                type="button"
+                onClick={handleOpenListTiffin}
+                className="inline-flex items-center gap-2 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm px-5 py-3 cursor-pointer"
+              >
+                + List Your Tiffin
+              </button>
+            </div>
+          )}
         </section>
       ) : (
         <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
