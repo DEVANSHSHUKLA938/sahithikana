@@ -3,8 +3,66 @@ import { NextResponse } from "next/server";
 import { connectDB } from "@/lib/mongodb";
 import { buildSafeRegex } from "@/lib/search";
 import Property from "@/models/Property";
+import User from "@/models/User";
 
 type AllowedCreateRole = "owner" | "admin";
+
+interface VerifiedSession {
+  userId: string;
+  phone: string;
+  role: string;
+  exp: number;
+}
+
+interface RateLimitEntry {
+  count: number;
+  resetAt: number;
+}
+
+const CREATE_RATE_LIMIT_WINDOW_MS = 60_000;
+const CREATE_RATE_LIMIT_MAX = 10;
+const createRateMap = new Map<string, RateLimitEntry>();
+
+function getClientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for") || "";
+  const firstIp = forwarded.split(",")[0]?.trim();
+  if (firstIp) return firstIp;
+  const realIp = (req.headers.get("x-real-ip") || "").trim();
+  return realIp || "unknown-ip";
+}
+
+function checkCreateRateLimit(key: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const current = createRateMap.get(key);
+
+  if (!current || now >= current.resetAt) {
+    createRateMap.set(key, {
+      count: 1,
+      resetAt: now + CREATE_RATE_LIMIT_WINDOW_MS,
+    });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (current.count >= CREATE_RATE_LIMIT_MAX) {
+    const retryAfterSec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+
+  current.count += 1;
+  createRateMap.set(key, current);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function getSessionSecret(): string {
+  return (
+    (process.env.SESSION_SECRET || "").trim() ||
+    (process.env.ADMIN_SESSION_SECRET || "").trim() ||
+    (process.env.ADMIN_API_KEY || "").trim() ||
+    (process.env.CLOUDINARY_API_SECRET || "").trim() ||
+    (process.env.MONGODB_URI || "").trim() ||
+    "sahithikana_dev_secret"
+  );
+}
 
 function safeEquals(a: string, b: string): boolean {
   if (!a || !b) return false;
@@ -31,7 +89,7 @@ function parseCookies(cookieHeader: string): Record<string, string> {
   return result;
 }
 
-function verifySessionToken(token: string, secret: string): string | null {
+function verifySessionToken(token: string, secret: string): VerifiedSession | null {
   if (!token || !secret) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
@@ -48,23 +106,29 @@ function verifySessionToken(token: string, secret: string): string | null {
   try {
     const decoded = JSON.parse(
       Buffer.from(payloadB64, "base64url").toString("utf8")
-    ) as { role?: unknown; exp?: unknown };
+    ) as Partial<VerifiedSession>;
+
     if (typeof decoded.exp === "number" && Date.now() > decoded.exp) {
       return null;
     }
-    if (typeof decoded.role === "string") {
-      return decoded.role.trim().toLowerCase();
+    if (typeof decoded.userId !== "string" || typeof decoded.role !== "string") {
+      return null;
     }
-    return null;
+
+    return {
+      userId: decoded.userId,
+      phone: typeof decoded.phone === "string" ? decoded.phone : "",
+      role: decoded.role.trim().toLowerCase(),
+      exp: typeof decoded.exp === "number" ? decoded.exp : 0,
+    };
   } catch {
     return null;
   }
 }
 
-function resolveAuthorizedRole(
-  req: Request,
-  body: Record<string, unknown>
-): AllowedCreateRole | null {
+async function resolveAuthorizedActor(
+  req: Request
+): Promise<{ role: AllowedCreateRole; userId?: string; isVerifiedOwner?: boolean } | null> {
   const cookieHeader = req.headers.get("cookie") || "";
   const cookies = parseCookies(cookieHeader);
 
@@ -73,44 +137,55 @@ function resolveAuthorizedRole(
   const providedAdminKey = (req.headers.get("x-admin-key") || "").trim();
 
   if (adminSecret && providedAdminKey && safeEquals(providedAdminKey, adminSecret)) {
-    return "admin";
+    return { role: "admin", isVerifiedOwner: true };
   }
 
-  const sessionSecret = (
-    process.env.SESSION_SECRET ||
-    process.env.ADMIN_SESSION_SECRET ||
-    process.env.ADMIN_API_KEY ||
-    ""
-  ).trim();
-
+  const sessionSecret = getSessionSecret();
   const rawSession =
     (req.headers.get("x-sahithikana-session") || "").trim() ||
     (cookies["sahithikana_session"] || "").trim();
 
-  if (rawSession && sessionSecret) {
-    const verified = verifySessionToken(rawSession, sessionSecret);
-    if (verified === "owner" || verified === "admin") {
-      return verified;
-    }
+  if (!rawSession || !sessionSecret) {
+    return null;
   }
 
-  const headerRole = (req.headers.get("x-sahithikana-role") || "")
-    .trim()
-    .toLowerCase();
-  const cookieRole = (cookies["sahithikana_role"] || "").trim().toLowerCase();
-  const bodyRole =
-    typeof body.actorRole === "string"
-      ? body.actorRole.trim().toLowerCase()
-      : typeof body.role === "string"
-        ? body.role.trim().toLowerCase()
-        : "";
+  const verified = verifySessionToken(rawSession, sessionSecret);
+  if (!verified || !verified.userId) {
+    return null;
+  }
 
-  const candidateRole = headerRole || cookieRole || bodyRole;
-  if (candidateRole === "owner" || candidateRole === "admin") {
-    return candidateRole;
+  const dbUser = (await User.findById(verified.userId)
+    .select("role ownerStatus")
+    .lean()) as {
+    role?: string;
+    ownerStatus?: string;
+  } | null;
+
+  const dbRole = typeof dbUser?.role === "string" ? dbUser.role.trim().toLowerCase() : "";
+  if (dbRole === "owner" || dbRole === "admin") {
+    const isVerifiedOwner =
+      dbRole === "admin" || dbUser?.ownerStatus === "verified";
+    return { role: dbRole, userId: verified.userId, isVerifiedOwner };
   }
 
   return null;
+}
+
+function boundedText(val: unknown, maxLen: number): string {
+  if (typeof val !== "string") return "";
+  return val.trim().slice(0, maxLen);
+}
+
+function parseBoundedNumber(
+  val: unknown,
+  fallback: number,
+  min: number,
+  max: number
+): number | null {
+  if (val === undefined || val === null || val === "") return fallback;
+  const num = typeof val === "number" ? val : Number(String(val).trim());
+  if (!Number.isFinite(num) || num < min || num > max) return null;
+  return num;
 }
 
 export async function GET(req: Request) {
@@ -118,10 +193,16 @@ export async function GET(req: Request) {
     await connectDB();
 
     const { searchParams } = new URL(req.url);
-    const city = searchParams.get("city")?.trim() || "";
-    const propertyType = searchParams.get("propertyType")?.trim() || "";
+    const city = boundedText(searchParams.get("city"), 80);
+    const propertyType = boundedText(searchParams.get("propertyType"), 40);
     const maxRentRaw = searchParams.get("maxRent");
     const maxRent = maxRentRaw ? Number(maxRentRaw) : NaN;
+    const limitRaw = searchParams.get("limit");
+    const parsedLimit = limitRaw ? Number(limitRaw) : 30;
+    const limit =
+      Number.isFinite(parsedLimit) && parsedLimit > 0
+        ? Math.min(50, Math.floor(parsedLimit))
+        : 30;
 
     const query: Record<string, unknown> = {};
     if (city) {
@@ -130,13 +211,13 @@ export async function GET(req: Request) {
     if (propertyType && propertyType !== "all") {
       query.propertyType = propertyType;
     }
-    if (Number.isFinite(maxRent) && maxRent > 0) {
+    if (Number.isFinite(maxRent) && maxRent > 0 && maxRent <= 1_000_000) {
       query.rent = { $lte: maxRent };
     }
 
     const properties = await Property.find(query)
-      .sort({ createdAt: -1 })
-      .limit(30)
+      .sort({ isVerified: -1, createdAt: -1 })
+      .limit(limit)
       .lean();
 
     return NextResponse.json({ properties });
@@ -151,108 +232,164 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   try {
+    const ip = getClientIp(req);
+    const rate = checkCreateRateLimit(`create-prop:${ip}`);
+    if (!rate.allowed) {
+      return NextResponse.json(
+        {
+          error: `Too many listing requests. Please wait ${rate.retryAfterSec} seconds and try again.`,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(rate.retryAfterSec) },
+        }
+      );
+    }
+
     await connectDB();
 
-    const body = (await req.json()) as Record<string, unknown>;
-
-    const authorizedRole = resolveAuthorizedRole(req, body);
-    if (!authorizedRole) {
+    const actor = await resolveAuthorizedActor(req);
+    if (!actor) {
       return NextResponse.json(
         {
           error:
-            "Unauthorized: Only Owner or Admin role can create property listings.",
+            "Unauthorized: Only verified Owner or Admin accounts can create property listings.",
         },
         { status: 403 }
       );
     }
 
-    const title = typeof body.title === "string" ? body.title.trim() : "";
-    const city = typeof body.city === "string" ? body.city.trim() : "";
-    const ownerName =
-      typeof body.ownerName === "string"
-        ? body.ownerName.trim()
-        : typeof body.providerName === "string"
-          ? body.providerName.trim()
-          : "";
-
-    const rawRent =
-      typeof body.rent === "number"
-        ? body.rent
-        : typeof body.monthlyRent === "number"
-          ? body.monthlyRent
-          : Number(body.rent ?? body.monthlyRent ?? 0);
-
-    if (!title || !city || !ownerName || !Number.isFinite(rawRent) || rawRent <= 0) {
+    let rawBody: unknown;
+    try {
+      rawBody = await req.json();
+    } catch {
       return NextResponse.json(
-        { error: "Title, city, ownerName, and valid rent are required." },
+        { error: "Invalid JSON request payload." },
         { status: 400 }
       );
     }
 
-    const toNonNegativeNumber = (val: unknown, fallback = 0): number => {
-      if (typeof val === "number") return Number.isFinite(val) && val >= 0 ? val : fallback;
-      if (typeof val === "string" && val.trim() !== "") {
-        const parsed = Number(val);
-        return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
-      }
-      return fallback;
-    };
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      return NextResponse.json(
+        { error: "Request body must be a valid JSON object." },
+        { status: 400 }
+      );
+    }
+
+    const body = rawBody as Record<string, unknown>;
+
+    const title = boundedText(body.title, 140);
+    const city = boundedText(body.city, 80);
+    const ownerName = boundedText(body.ownerName ?? body.providerName, 100);
+
+    const rent = parseBoundedNumber(
+      body.rent ?? body.monthlyRent,
+      NaN,
+      1,
+      500_000
+    );
+
+    if (!title || title.length < 2 || !city || !ownerName || rent === null) {
+      return NextResponse.json(
+        {
+          error:
+            "Title (min 2 chars), city, ownerName, and valid monthly rent (1 to 500,000) are required.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const securityDeposit = parseBoundedNumber(body.securityDeposit, 0, 0, 1_000_000);
+    const electricityRatePerUnit = parseBoundedNumber(
+      body.electricityRatePerUnit,
+      8,
+      0,
+      100
+    );
+    const coolerAcCharge = parseBoundedNumber(body.coolerAcCharge, 0, 0, 100_000);
+    const waterCharge = parseBoundedNumber(body.waterCharge, 0, 0, 50_000);
+    const maintenanceCharge = parseBoundedNumber(body.maintenanceCharge, 0, 0, 50_000);
+    const tiffinAvailable = Boolean(body.tiffinAvailable);
+    const rawTiffinCost = parseBoundedNumber(body.tiffinMonthlyCost, 0, 0, 50_000);
+
+    if (
+      securityDeposit === null ||
+      electricityRatePerUnit === null ||
+      coolerAcCharge === null ||
+      waterCharge === null ||
+      maintenanceCharge === null ||
+      rawTiffinCost === null
+    ) {
+      return NextResponse.json(
+        { error: "One or more rent or utility charge values are out of range." },
+        { status: 400 }
+      );
+    }
 
     const amenities = Array.isArray(body.amenities)
-      ? body.amenities.filter(
-          (item): item is string => typeof item === "string" && item.trim().length > 0
-        )
+      ? body.amenities
+          .filter((item): item is string => typeof item === "string")
+          .map((item) => item.trim().slice(0, 40))
+          .filter((item) => item.length > 0)
+          .slice(0, 25)
       : [];
 
-    const ownerPhone =
-      typeof body.ownerPhone === "string"
-        ? body.ownerPhone.trim()
-        : typeof body.phone === "string"
-          ? body.phone.trim()
-          : "";
+    const rawPhone = boundedText(body.ownerPhone ?? body.phone, 20).replace(/\D/g, "");
+    const ownerPhone = rawPhone.slice(0, 15);
+    const phone = boundedText(body.phone, 20).replace(/\D/g, "").slice(0, 15) || ownerPhone;
 
-    const phone =
-      typeof body.phone === "string" ? body.phone.trim() : ownerPhone;
+    const tiffinMonthlyCost = tiffinAvailable ? rawTiffinCost : 0;
 
-    const tiffinAvailable = Boolean(body.tiffinAvailable);
-    const tiffinMonthlyCost = tiffinAvailable
-      ? toNonNegativeNumber(body.tiffinMonthlyCost, 0)
-      : 0;
+    const rawGeo =
+      body.geoLocation && typeof body.geoLocation === "object"
+        ? (body.geoLocation as Record<string, unknown>)
+        : null;
+    const geoLat = rawGeo && typeof rawGeo.lat === "number" ? rawGeo.lat : NaN;
+    const geoLng = rawGeo && typeof rawGeo.lng === "number" ? rawGeo.lng : NaN;
+    const geoLocation =
+      Number.isFinite(geoLat) &&
+      Number.isFinite(geoLng) &&
+      geoLat >= -90 &&
+      geoLat <= 90 &&
+      geoLng >= -180 &&
+      geoLng <= 180
+        ? {
+            lat: geoLat,
+            lng: geoLng,
+            capturedAt:
+              typeof rawGeo?.capturedAt === "string" && rawGeo.capturedAt.trim()
+                ? rawGeo.capturedAt.trim().slice(0, 40)
+                : new Date().toISOString(),
+          }
+        : undefined;
 
     const propertyDoc: Record<string, unknown> = {
       title,
-      description: typeof body.description === "string" ? body.description.trim() : "",
-      propertyType:
-        typeof body.propertyType === "string" && body.propertyType.trim()
-          ? body.propertyType.trim()
-          : "single_room",
+      description: boundedText(body.description, 1500),
+      propertyType: boundedText(body.propertyType, 40) || "single_room",
       city,
-      locality: typeof body.locality === "string" ? body.locality.trim() : "",
-      address: typeof body.address === "string" ? body.address.trim() : "",
-      rent: rawRent,
-      securityDeposit: toNonNegativeNumber(body.securityDeposit, 0),
-      electricityRatePerUnit: toNonNegativeNumber(body.electricityRatePerUnit, 8),
-      coolerAcCharge: toNonNegativeNumber(body.coolerAcCharge, 0),
-      waterCharge: toNonNegativeNumber(body.waterCharge, 0),
-      maintenanceCharge: toNonNegativeNumber(body.maintenanceCharge, 0),
+      locality: boundedText(body.locality, 100),
+      address: boundedText(body.address, 240),
+      rent,
+      securityDeposit,
+      electricityRatePerUnit,
+      coolerAcCharge,
+      waterCharge,
+      maintenanceCharge,
       tiffinAvailable,
       tiffinMonthlyCost,
       ownerName,
       ownerPhone,
       phone,
-      videoUrl: typeof body.videoUrl === "string" ? body.videoUrl.trim() : "",
-      videoPublicId:
-        typeof body.videoPublicId === "string" ? body.videoPublicId.trim() : "",
+      ...(actor.userId ? { ownerId: actor.userId } : {}),
+      videoUrl: boundedText(body.videoUrl, 600),
+      videoPublicId: boundedText(body.videoPublicId, 240),
+      ...(geoLocation ? { geoLocation } : {}),
       amenities,
-      genderPreference:
-        typeof body.genderPreference === "string" && body.genderPreference.trim()
-          ? body.genderPreference.trim()
-          : "any",
-      furnishing:
-        typeof body.furnishing === "string" && body.furnishing.trim()
-          ? body.furnishing.trim()
-          : "unfurnished",
-      isVerified: false,
+      genderPreference: boundedText(body.genderPreference, 20) || "any",
+      furnishing: boundedText(body.furnishing, 30) || "unfurnished",
+      isVerified: Boolean(actor.isVerifiedOwner),
+      isBoosted: false,
     };
 
     const created = (await Property.create(propertyDoc)) as unknown as {

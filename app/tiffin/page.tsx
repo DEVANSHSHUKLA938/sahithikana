@@ -1,652 +1,505 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { validateVideoFile } from "@/lib/videoValidation";
-import VoiceInput from "@/components/VoiceInput";
-import { useLang } from "@/components/LangContext";
-import { buildWhatsAppLink } from "@/lib/whatsapp";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  UtensilsCrossed,
+  ShieldAlert,
+  ShieldCheck,
+  Search,
+  Plus,
+  CheckCircle2,
+  X,
+} from "lucide-react";
 
-interface TiffinItem {
-  _id: string;
-  providerName: string;
-  providerPhone?: string;
+interface SessionUser {
+  _id?: string;
+  name?: string;
   phone?: string;
-  kitchenName?: string;
-  title?: string;
+  role?: string;
+  isVerified?: boolean;
+}
+
+interface TiffinServiceItem {
+  _id: string;
+  kitchenName: string;
   city: string;
   locality?: string;
-  dietary?: "pure_veg" | "veg_nonveg" | string;
-  foodType?: "pure_veg" | "veg_nonveg" | string;
-  trialPrice3Days?: number;
-  pricePerMonth?: number;
-  monthlyPrice?: number;
-  menuSample?: string;
-  description?: string;
-  videoUrl?: string;
-  liveVideoUrl?: string;
-}
-
-interface SignUploadResponse {
-  cloudName?: string;
-  apiKey?: string;
-  timestamp?: number;
-  signature?: string;
-  folder?: string;
-  error?: string;
-}
-
-interface CloudinaryUploadResponse {
-  secure_url?: string;
-  public_id?: string;
-  error?: { message?: string };
-}
-
-interface CreateTiffinResponse {
-  ok?: boolean;
-  id?: string;
-  error?: string;
-}
-
-type LangDict = Record<string, string | undefined>;
-type ActiveRole = "" | "tenant" | "owner" | "admin";
-
-function readLabel(dict: unknown, key: string, fallback: string): string {
-  if (!dict || typeof dict !== "object") return fallback;
-  const val = (dict as LangDict)[key];
-  return typeof val === "string" && val.trim().length > 0 ? val : fallback;
-}
-
-function readStoredRole(): ActiveRole {
-  if (typeof window === "undefined") return "";
-  try {
-    const raw = (window.localStorage.getItem("sahithikana_role") || "").trim().toLowerCase();
-    if (raw === "tenant" || raw === "owner" || raw === "admin") {
-      return raw;
-    }
-    return "";
-  } catch (err) {
-    console.error("[TiffinPage] Failed to read role:", err);
-    return "";
-  }
-}
-
-function uploadVideoWithProgress(
-  url: string,
-  formData: FormData,
-  onProgress: (pct: number) => void
-): Promise<CloudinaryUploadResponse> {
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("POST", url);
-
-    xhr.upload.onprogress = (event) => {
-      if (event.lengthComputable && event.total > 0) {
-        const pct = Math.min(100, Math.max(1, Math.round((event.loaded / event.total) * 100)));
-        onProgress(pct);
-      }
-    };
-
-    xhr.onload = () => {
-      try {
-        const parsed = JSON.parse(xhr.responseText) as CloudinaryUploadResponse;
-        if (xhr.status >= 200 && xhr.status < 300 && parsed.secure_url) {
-          onProgress(100);
-          resolve(parsed);
-        } else {
-          reject(new Error(parsed.error?.message || `Upload failed (${xhr.status})`));
-        }
-      } catch {
-        reject(new Error("Invalid upload server response"));
-      }
-    };
-
-    xhr.onerror = () => {
-      reject(new Error("Network error while uploading video"));
-    };
-
-    xhr.onabort = () => {
-      reject(new Error("Video upload was cancelled"));
-    };
-
-    xhr.send(formData);
-  });
+  monthlyPrice: number;
+  trialAvailable?: boolean;
+  hygieneNote?: string;
+  ownerName?: string;
+  ownerPhone?: string;
+  isVerified?: boolean;
+  createdAt?: string;
 }
 
 export default function TiffinPage() {
-  const { t } = useLang();
+  const router = useRouter();
 
-  const [role, setRole] = useState<ActiveRole>("");
-  const [roleNotice, setRoleNotice] = useState("");
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
+  const [checkingAuth, setCheckingAuth] = useState(true);
 
-  const [tiffins, setTiffins] = useState<TiffinItem[]>([]);
-  const [cityFilter, setCityFilter] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
+  const [tiffins, setTiffins] = useState<TiffinServiceItem[]>([]);
+  const [loadingList, setLoadingList] = useState(true);
+  const [cityQuery, setCityQuery] = useState("");
+  const [statusBanner, setStatusBanner] = useState("");
+  const [errorBanner, setErrorBanner] = useState("");
 
-  const [providerName, setProviderName] = useState("");
-  const [providerPhone, setProviderPhone] = useState("");
+  const [showCreateForm, setShowCreateForm] = useState(false);
   const [kitchenName, setKitchenName] = useState("");
   const [city, setCity] = useState("");
   const [locality, setLocality] = useState("");
-  const [foodType, setFoodType] = useState<"pure_veg" | "veg_nonveg">("pure_veg");
-  const [trialPrice3Days, setTrialPrice3Days] = useState("150");
-  const [monthlyPrice, setMonthlyPrice] = useState("2500");
-  const [menuSample, setMenuSample] = useState("");
-  const [videoFile, setVideoFile] = useState<File | null>(null);
-
-  const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [status, setStatus] = useState("");
-  const [isError, setIsError] = useState(false);
-  const [canRetry, setCanRetry] = useState(false);
-  const [saving, setSaving] = useState(false);
-
-  const canListTiffin = role === "owner" || role === "admin";
+  const [monthlyPrice, setMonthlyPrice] = useState("");
+  const [hygieneNote, setHygieneNote] = useState("");
+  const [trialAvailable, setTrialAvailable] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const syncRole = () => {
-      const nextRole = readStoredRole();
-      setRole(nextRole);
-      if (nextRole === "owner" || nextRole === "admin") {
-        setRoleNotice("");
-      } else {
-        setShowForm(false);
+    let active = true;
+
+    async function loadSession() {
+      try {
+        const res = await fetch("/api/auth", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+        const data = (await res.json()) as { user?: SessionUser | null };
+        if (!active) return;
+        if (data.user && data.user.phone) {
+          setSessionUser(data.user);
+        } else {
+          setSessionUser(null);
+        }
+      } catch {
+        if (active) setSessionUser(null);
+      } finally {
+        if (active) setCheckingAuth(false);
       }
-    };
+    }
 
-    syncRole();
-    window.addEventListener("sahithikana-role-change", syncRole);
-    window.addEventListener("storage", syncRole);
-
+    void loadSession();
     return () => {
-      window.removeEventListener("sahithikana-role-change", syncRole);
-      window.removeEventListener("storage", syncRole);
+      active = false;
     };
   }, []);
 
-  function activateOwnerRole() {
+  async function fetchTiffins(filterCity = "") {
+    setLoadingList(true);
+    setErrorBanner("");
     try {
-      window.localStorage.setItem("sahithikana_role", "owner");
-      window.dispatchEvent(new Event("sahithikana-role-change"));
-    } catch (err) {
-      console.error("[TiffinPage] Failed to activate owner role:", err);
-    }
-    setRole("owner");
-    setRoleNotice("");
-    setShowForm(true);
-  }
-
-  function handleToggleForm() {
-    const active = readStoredRole();
-    setRole(active);
-    if (active !== "owner" && active !== "admin") {
-      setShowForm(false);
-      setRoleNotice(
-        "Sirf Owner ya Admin role hi Tiffin list kar sakta hai. Neeche 'Switch to Owner Role' dabakar Owner role chunein."
-      );
-      return;
-    }
-    setRoleNotice("");
-    setShowForm((prev) => !prev);
-  }
-
-  async function loadTiffins(searchCity = "") {
-    setLoading(true);
-    try {
-      const trimmed = searchCity.trim();
-      const url = trimmed
-        ? `/api/tiffin?city=${encodeURIComponent(trimmed)}`
-        : "/api/tiffin";
-      const res = await fetch(url);
-      const data = (await res.json()) as { tiffins?: TiffinItem[] };
-      setTiffins(Array.isArray(data.tiffins) ? data.tiffins : []);
-    } catch (err) {
-      console.error("[TiffinPage] Failed to load tiffins:", err);
+      const params = new URLSearchParams();
+      if (filterCity.trim()) {
+        params.set("city", filterCity.trim());
+      }
+      const url = params.toString()
+        ? `/api/tiffins?${params.toString()}`
+        : "/api/tiffins";
+      const res = await fetch(url, {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      if (!res.ok) {
+        setTiffins([]);
+        setLoadingList(false);
+        return;
+      }
+      const data = (await res.json()) as {
+        tiffins?: TiffinServiceItem[];
+        items?: TiffinServiceItem[];
+      };
+      const list = Array.isArray(data.tiffins)
+        ? data.tiffins
+        : Array.isArray(data.items)
+        ? data.items
+        : [];
+      setTiffins(list);
+    } catch {
       setTiffins([]);
     } finally {
-      setLoading(false);
+      setLoadingList(false);
     }
   }
 
   useEffect(() => {
-    void loadTiffins();
+    void fetchTiffins("");
   }, []);
 
-  async function submitTiffin() {
-    const active = readStoredRole();
-    if (active !== "owner" && active !== "admin") {
-      setIsError(true);
-      setCanRetry(false);
-      setStatus("Unauthorized: Only Owner or Admin role can publish a tiffin listing.");
+  function handleOpenListTiffin() {
+    setErrorBanner("");
+    setStatusBanner("");
+
+    if (!sessionUser || !sessionUser.phone) {
+      router.push("/login?next=/tiffin&role=owner");
       return;
     }
 
-    const vCheck = validateVideoFile(videoFile);
-    if (!vCheck.ok) {
-      setIsError(true);
-      setCanRetry(false);
-      setStatus(vCheck.error || "Please select a valid video file (max 100 MB).");
+    setShowCreateForm((prev) => !prev);
+  }
+
+  async function handleSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    await fetchTiffins(cityQuery);
+  }
+
+  async function handleCreateTiffin(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorBanner("");
+    setStatusBanner("");
+
+    if (!sessionUser || !sessionUser.phone) {
+      router.push("/login?next=/tiffin&role=owner");
       return;
     }
 
-    setSaving(true);
-    setIsError(false);
-    setCanRetry(false);
-    setUploadProgress(0);
+    const cleanKitchen = kitchenName.trim();
+    const cleanCity = city.trim();
+    const cleanLocality = locality.trim();
+    const cleanHygiene = hygieneNote.trim();
+    const priceNum = Number(monthlyPrice);
 
+    if (cleanKitchen.length < 2) {
+      setErrorBanner("Please enter a valid kitchen or tiffin service name.");
+      return;
+    }
+    if (cleanCity.length < 2) {
+      setErrorBanner("Please enter the city name (e.g., Sonbhadra, Prayagraj, Varanasi).");
+      return;
+    }
+    if (!Number.isFinite(priceNum) || priceNum < 300 || priceNum > 50000) {
+      setErrorBanner("Please enter a valid monthly tiffin price between ₹300 and ₹50,000.");
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      setStatus("Step 1/3: Preparing secure upload signature...");
-      const signRes = await fetch("/api/upload/sign", {
+      const res = await fetch("/api/tiffins", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ folder: "sahithikana_tiffins" }),
-      });
-      const signData = (await signRes.json()) as SignUploadResponse;
-      if (
-        !signRes.ok ||
-        !signData.cloudName ||
-        !signData.apiKey ||
-        !signData.signature ||
-        !signData.timestamp
-      ) {
-        throw new Error(signData.error || "Failed to sign upload request");
-      }
-
-      setStatus("Step 2/3: Uploading kitchen walkthrough video (0%)...");
-      const fd = new FormData();
-      fd.append("file", videoFile as File);
-      fd.append("api_key", signData.apiKey);
-      fd.append("timestamp", String(signData.timestamp));
-      fd.append("signature", signData.signature);
-      fd.append("folder", signData.folder || "sahithikana_tiffins");
-
-      const uploadEndpoint = `https://api.cloudinary.com/v1_1/${signData.cloudName}/video/upload`;
-      const upData = await uploadVideoWithProgress(uploadEndpoint, fd, (pct) => {
-        setUploadProgress(pct);
-        setStatus(`Step 2/3: Uploading kitchen walkthrough video (${pct}%)...`);
-      });
-
-      if (!upData.secure_url) {
-        throw new Error("Video upload did not return a valid URL");
-      }
-
-      setStatus("Step 3/3: Publishing tiffin listing...");
-      const parsedMonthlyPrice = Number(monthlyPrice);
-      const parsedTrialPrice = Number(trialPrice3Days || 150);
-      const resolvedMenu = menuSample.trim() || "4 Roti, Dal, Sabzi, Rice, Salad";
-      const resolvedKitchen = kitchenName.trim() || providerName.trim();
-
-      const saveRes = await fetch("/api/tiffin", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-sahithikana-role": active,
-        },
+        credentials: "include",
         body: JSON.stringify({
-          title: resolvedKitchen,
-          providerName: providerName.trim(),
-          providerPhone: providerPhone.trim(),
-          phone: providerPhone.trim(),
-          kitchenName: resolvedKitchen,
-          city: city.trim(),
-          locality: locality.trim(),
-          dietary: foodType,
-          foodType,
-          trialPrice3Days: Number.isFinite(parsedTrialPrice) ? parsedTrialPrice : 150,
-          pricePerMonth: parsedMonthlyPrice,
-          monthlyPrice: parsedMonthlyPrice,
-          menuSample: resolvedMenu,
-          description: resolvedMenu,
-          videoUrl: upData.secure_url,
-          videoPublicId: upData.public_id || "",
-          liveVideoUrl: upData.secure_url,
-          actorRole: active,
+          kitchenName: cleanKitchen,
+          city: cleanCity,
+          locality: cleanLocality,
+          monthlyPrice: priceNum,
+          hygieneNote: cleanHygiene,
+          trialAvailable,
+          ownerName: sessionUser.name || "Verified Member",
+          ownerPhone: sessionUser.phone,
+          isVerified: false,
         }),
       });
 
-      const saveData = (await saveRes.json()) as CreateTiffinResponse;
-      if (!saveRes.ok) {
-        throw new Error(saveData.error || "Failed to save tiffin");
+      const data = (await res.json()) as {
+        error?: string;
+        tiffin?: TiffinServiceItem;
+      };
+
+      if (!res.ok) {
+        if (res.status === 401 || res.status === 403) {
+          setErrorBanner(
+            data.error ||
+              "Authentication required. Please sign in to list a tiffin service."
+          );
+        } else {
+          setErrorBanner(
+            data.error || "Could not submit tiffin listing. Please check details."
+          );
+        }
+        setSubmitting(false);
+        return;
       }
 
-      setIsError(false);
-      setCanRetry(false);
-      setStatus("Tiffin listing published successfully.");
-      setShowForm(false);
-      setVideoFile(null);
-      await loadTiffins(cityFilter);
-    } catch (err: unknown) {
-      console.error("[TiffinPage] Publish error:", err);
-      const message = err instanceof Error ? err.message : "Failed to publish tiffin";
-      setIsError(true);
-      setCanRetry(true);
-      setStatus(`Error: ${message}`);
+      setKitchenName("");
+      setCity("");
+      setLocality("");
+      setMonthlyPrice("");
+      setHygieneNote("");
+      setTrialAvailable(true);
+      setShowCreateForm(false);
+      setStatusBanner(
+        "Tiffin listing submitted with pending verification status. Verified kitchens are highlighted once reviewed."
+      );
+      await fetchTiffins(cityQuery);
+    } catch {
+      setErrorBanner("Network error while submitting tiffin listing.");
     } finally {
-      setSaving(false);
+      setSubmitting(false);
     }
   }
 
-  async function handlePublishTiffin(e: React.FormEvent) {
-    e.preventDefault();
-    await submitTiffin();
-  }
-
   return (
-    <main className="max-w-6xl mx-auto px-4 py-6 space-y-6">
-      <section className="bg-gradient-to-r from-amber-700 via-orange-600 to-teal-800 text-white rounded-3xl p-6 sm:p-8 shadow-md flex flex-wrap items-center justify-between gap-4">
-        <div className="max-w-2xl">
-          <span className="inline-block text-xs font-extrabold uppercase tracking-wider bg-white/15 px-3 py-1 rounded-full text-amber-100">
-            {readLabel(t, "tiffinBadge", "Home & Mess Tiffin")}
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
-            {readLabel(t, "tiffinTitle", "Verified Tiffin & Mess Services")}
-          </h1>
-          <p className="text-xs sm:text-sm text-amber-50 mt-1.5">
-            {readLabel(t, "tiffinSub", "Watch kitchen videos, check trial pricing, and book via WhatsApp")}
-          </p>
+    <main className="max-w-5xl mx-auto px-4 py-6 sm:py-10 space-y-6">
+      <section className="rounded-3xl bg-gradient-to-r from-orange-600 to-amber-600 text-white p-6 sm:p-8 shadow-sm">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+          <div className="space-y-2 max-w-2xl">
+            <div className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider bg-white/15 border border-white/25 px-3 py-1 rounded-full">
+              <UtensilsCrossed className="w-3.5 h-3.5" />
+              Hygiene Video Verified • 3-Day Trial
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-extrabold">
+              Verified Home-Tiffin Services
+            </h1>
+            <p className="text-xs sm:text-sm text-orange-50/95">
+              Watch live kitchen hygiene video first, book a 3-day trial before paying
+              monthly, and connect directly with local home kitchens.
+            </p>
+          </div>
+
+          <div className="shrink-0">
+            <button
+              type="button"
+              onClick={handleOpenListTiffin}
+              className="inline-flex items-center gap-2 rounded-2xl bg-white text-slate-900 hover:bg-orange-50 font-extrabold text-xs sm:text-sm px-4 py-3 shadow-sm transition cursor-pointer"
+            >
+              <Plus className="w-4 h-4 text-orange-600" />
+              + List Your Tiffin
+            </button>
+          </div>
         </div>
-        <button
-          type="button"
-          onClick={handleToggleForm}
-          className="bg-white text-slate-900 hover:bg-amber-50 font-extrabold px-5 py-3 rounded-xl text-sm shadow-sm cursor-pointer"
-        >
-          {showForm
-            ? readLabel(t, "tiffinCloseBtn", "Close Form")
-            : readLabel(t, "tiffinAddBtn", "+ List Your Tiffin")}
-        </button>
       </section>
 
-      {!canListTiffin && roleNotice && (
-        <div className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="space-y-1">
-            <div className="text-xs font-extrabold uppercase tracking-wider text-amber-900">
-              Owner Role Required
+      {!checkingAuth && (!sessionUser || !sessionUser.phone) && (
+        <div className="rounded-2xl border border-amber-300 bg-amber-50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-xs sm:text-sm text-amber-950">
+            <ShieldAlert className="w-4 h-4 text-amber-700 mt-0.5 shrink-0" />
+            <div>
+              <span className="font-bold">Account Required to List Tiffins:</span>{" "}
+              Browsing is open, but listing a tiffin requires a signed-in account and
+              goes through verification before being marked verified.
             </div>
-            <p className="text-sm font-semibold text-slate-800">{roleNotice}</p>
           </div>
-          <button
-            type="button"
-            onClick={activateOwnerRole}
-            className="rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-extrabold px-4 py-2.5 cursor-pointer"
+          <Link
+            href="/login?next=/tiffin&role=owner"
+            className="inline-flex items-center justify-center rounded-xl bg-amber-800 hover:bg-amber-900 text-white text-xs font-bold px-3.5 py-2 shrink-0"
           >
-            Switch to Owner Role
-          </button>
+            Sign In to List
+          </Link>
         </div>
       )}
 
-      {showForm && canListTiffin && (
-        <form
-          onSubmit={handlePublishTiffin}
-          className="bg-white border-2 border-orange-300 rounded-3xl p-6 shadow-sm space-y-4"
-        >
-          <h2 className="text-lg font-extrabold text-slate-900 border-b border-slate-100 pb-2">
-            {readLabel(t, "tiffinFormTitle", "List Tiffin Service")}
-          </h2>
+      {statusBanner && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4 flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-emerald-950">
+          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+          <span>{statusBanner}</span>
+        </div>
+      )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <VoiceInput
-              required
-              label={readLabel(t, "tiffinProviderLabel", "Provider Name")}
-              voicePrompt={readLabel(t, "tiffinProviderVoice", "Speak tiffin provider name")}
-              value={providerName}
-              onChangeValue={setProviderName}
-            />
-            <VoiceInput
-              required
-              type="tel"
-              label={readLabel(t, "tiffinPhoneLabel", "Phone / WhatsApp Number")}
-              voicePrompt={readLabel(t, "tiffinPhoneVoice", "Speak phone number")}
-              value={providerPhone}
-              onChangeValue={setProviderPhone}
-            />
-          </div>
+      {errorBanner && (
+        <div className="rounded-2xl border border-red-200 bg-red-50 p-4 text-xs sm:text-sm font-semibold text-red-800">
+          {errorBanner}
+        </div>
+      )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <VoiceInput
-              required
-              label={readLabel(t, "tiffinKitchenLabel", "Kitchen / Mess Name")}
-              voicePrompt={readLabel(t, "tiffinKitchenVoice", "Speak kitchen name")}
-              value={kitchenName}
-              onChangeValue={setKitchenName}
-            />
-            <VoiceInput
-              required
-              label={readLabel(t, "cityLabel", "City")}
-              voicePrompt={readLabel(t, "cityVoice", "Speak city name")}
-              value={city}
-              onChangeValue={setCity}
-            />
-            <VoiceInput
-              required
-              label={readLabel(t, "localityLabel", "Locality")}
-              voicePrompt={readLabel(t, "localityVoice", "Speak locality name")}
-              value={locality}
-              onChangeValue={setLocality}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {showCreateForm && sessionUser && sessionUser.phone && (
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
+          <div className="flex items-center justify-between">
             <div>
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                {readLabel(t, "tiffinFoodTypeLabel", "Food Type")}
-              </label>
-              <select
-                value={foodType}
-                onChange={(e) => setFoodType(e.target.value as "pure_veg" | "veg_nonveg")}
-                className="w-full border-2 border-slate-300 rounded-xl px-3.5 py-2.5 text-sm text-slate-900 font-bold bg-white"
-              >
-                <option value="pure_veg">{readLabel(t, "tiffinPureVeg", "Pure Veg")}</option>
-                <option value="veg_nonveg">
-                  {readLabel(t, "tiffinBothVegNonVeg", "Veg & Non-Veg")}
-                </option>
-              </select>
+              <h2 className="text-lg font-extrabold text-slate-900">
+                Submit Home-Tiffin Service for Verification
+              </h2>
+              <p className="text-xs text-slate-600">
+                Submitting as{" "}
+                <span className="font-bold">{sessionUser.name || "Member"}</span> (
+                {sessionUser.phone}). New submissions start as{" "}
+                <span className="font-bold text-amber-700">Pending Verification</span>.
+              </p>
             </div>
-            <VoiceInput
-              required
-              type="number"
-              label={readLabel(t, "tiffinTrialLabel", "3-Day Trial Price (₹)")}
-              voicePrompt={readLabel(t, "tiffinTrialVoice", "Speak 3-day trial price")}
-              value={trialPrice3Days}
-              onChangeValue={setTrialPrice3Days}
-            />
-            <VoiceInput
-              required
-              type="number"
-              label={readLabel(t, "tiffinMonthlyLabel", "Monthly Price (₹)")}
-              voicePrompt={readLabel(t, "tiffinMonthlyVoice", "Speak monthly tiffin price")}
-              value={monthlyPrice}
-              onChangeValue={setMonthlyPrice}
-            />
-          </div>
-
-          <VoiceInput
-            required
-            label={readLabel(t, "tiffinMenuLabel", "Sample Menu")}
-            voicePrompt={readLabel(t, "tiffinMenuVoice", "Speak sample menu items")}
-            value={menuSample}
-            onChangeValue={setMenuSample}
-          />
-
-          <div className="bg-amber-50 border-2 border-dashed border-amber-400 rounded-2xl p-4">
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">
-              {readLabel(t, "tiffinVideoLabel", "Kitchen Video (Max 100 MB)")}
-            </label>
-            <input
-              required
-              type="file"
-              accept="video/*"
-              capture="environment"
-              onChange={(e) => {
-                setVideoFile(e.target.files?.[0] || null);
-                setIsError(false);
-                setCanRetry(false);
-              }}
-              className="block w-full text-sm text-slate-900 font-medium file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-orange-600 file:text-white cursor-pointer"
-            />
-          </div>
-
-          {saving && uploadProgress > 0 && (
-            <div className="space-y-1">
-              <div className="flex justify-between text-xs font-bold text-teal-900">
-                <span>Upload Progress</span>
-                <span>{uploadProgress}%</span>
-              </div>
-              <div className="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-teal-600 transition-all duration-150"
-                  style={{ width: `${uploadProgress}%` }}
-                />
-              </div>
-            </div>
-          )}
-
-          {status && (
-            <div
-              className={`text-sm font-bold rounded-xl p-3 border flex flex-wrap items-center justify-between gap-3 ${
-                isError
-                  ? "text-red-900 bg-red-50 border-red-300"
-                  : "text-teal-950 bg-teal-50 border-teal-300"
-              }`}
+            <button
+              type="button"
+              onClick={() => setShowCreateForm(false)}
+              className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer"
+              aria-label="Close form"
             >
-              <span>{status}</span>
-              {canRetry && !saving && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    void submitTiffin();
-                  }}
-                  className="rounded-lg bg-red-700 hover:bg-red-800 text-white text-xs font-bold px-3 py-1.5 cursor-pointer"
-                >
-                  Retry
-                </button>
-              )}
-            </div>
-          )}
+              <X className="w-4 h-4" />
+            </button>
+          </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className="w-full bg-teal-700 hover:bg-teal-800 disabled:opacity-50 text-white font-extrabold py-3.5 rounded-xl text-sm cursor-pointer"
-          >
-            {saving ? "Publishing..." : readLabel(t, "tiffinPublishBtn", "Publish Tiffin")}
-          </button>
-        </form>
+          <form onSubmit={handleCreateTiffin} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Kitchen / Tiffin Name *
+              </label>
+              <input
+                type="text"
+                required
+                value={kitchenName}
+                onChange={(e) => setKitchenName(e.target.value)}
+                placeholder="e.g., Maa Annapurna Home Tiffin"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                City *
+              </label>
+              <input
+                type="text"
+                required
+                value={city}
+                onChange={(e) => setCity(e.target.value)}
+                placeholder="e.g., Sonbhadra, Prayagraj, Varanasi"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Locality / Area
+              </label>
+              <input
+                type="text"
+                value={locality}
+                onChange={(e) => setLocality(e.target.value)}
+                placeholder="e.g., Robertsganj / Civil Lines"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Monthly Price (₹) *
+              </label>
+              <input
+                type="number"
+                min={300}
+                max={50000}
+                required
+                value={monthlyPrice}
+                onChange={(e) => setMonthlyPrice(e.target.value)}
+                placeholder="2800"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Meal &amp; Hygiene Details
+              </label>
+              <input
+                type="text"
+                value={hygieneNote}
+                onChange={(e) => setHygieneNote(e.target.value)}
+                placeholder="Roti, dal, sabzi, rice • Freshly cooked • RO water"
+                className="w-full border border-slate-300 rounded-xl px-3.5 py-2 text-sm text-slate-900"
+              />
+            </div>
+
+            <div className="sm:col-span-2 flex flex-wrap items-center justify-between gap-3 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={trialAvailable}
+                  onChange={(e) => setTrialAvailable(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Offer 3-Day Trial Tiffin before monthly plan
+              </label>
+
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-700 disabled:opacity-50 text-white text-xs sm:text-sm font-bold px-5 py-2.5 cursor-pointer"
+              >
+                {submitting ? "Submitting..." : "Submit for Verification"}
+              </button>
+            </div>
+          </form>
+        </section>
       )}
 
       <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          void loadTiffins(cityFilter);
-        }}
-        className="bg-white border-2 border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row gap-3"
+        onSubmit={handleSearchSubmit}
+        className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3"
       >
-        <input
-          value={cityFilter}
-          onChange={(e) => setCityFilter(e.target.value)}
-          placeholder={readLabel(t, "tiffinSearchPh", "Search tiffin by city...")}
-          className="flex-1 border-2 border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-900 font-medium"
-        />
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={cityQuery}
+            onChange={(e) => setCityQuery(e.target.value)}
+            placeholder="Search Tiffin by City (e.g., Sonbhadra, Prayagraj, Varanasi)..."
+            className="w-full border border-slate-300 focus:border-orange-600 focus:outline-none rounded-2xl pl-10 pr-4 py-3 text-sm bg-white text-slate-900"
+          />
+        </div>
         <button
           type="submit"
-          className="bg-teal-700 hover:bg-teal-800 text-white font-bold px-6 py-2.5 rounded-xl text-sm cursor-pointer"
+          className="rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-bold text-sm px-6 py-3 shrink-0 cursor-pointer"
         >
-          {readLabel(t, "tiffinSearchBtn", "Search")}
+          Search Tiffin
         </button>
       </form>
 
-      {loading ? (
-        <div className="text-center py-10 text-sm font-semibold text-teal-800">
-          Loading tiffins...
+      {loadingList ? (
+        <div className="rounded-3xl border border-slate-200 bg-white p-10 text-center text-sm text-slate-500">
+          Loading tiffin services...
         </div>
       ) : tiffins.length === 0 ? (
-        <div className="bg-white border-2 border-dashed border-amber-300 rounded-3xl p-10 text-center space-y-3">
-          <h2 className="text-lg font-extrabold text-slate-900">
-            {readLabel(t, "tiffinEmptyTitle", "No Tiffin Listings Found")}
+        <section className="rounded-3xl border border-slate-200 bg-white p-10 sm:p-14 text-center space-y-4">
+          <h2 className="text-xl sm:text-2xl font-extrabold text-slate-900">
+            No Home-Tiffin Services Listed Yet
           </h2>
-          <p className="text-sm text-slate-600">
-            {readLabel(
-              t,
-              "tiffinEmptySub",
-              "Be the first to list a verified kitchen or mess in this area."
-            )}
+          <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto">
+            Click &apos;+ List Your Tiffin&apos; above to add local verified kitchens with
+            a 3-second video.
           </p>
-          <button
-            type="button"
-            onClick={() => {
-              if (canListTiffin) {
-                setShowForm(true);
-              } else {
-                handleToggleForm();
-              }
-            }}
-            className="inline-block bg-orange-600 hover:bg-orange-700 text-white font-extrabold px-5 py-2.5 rounded-xl text-sm cursor-pointer"
-          >
-            + List Your Tiffin
-          </button>
-        </div>
+          <div>
+            <button
+              type="button"
+              onClick={handleOpenListTiffin}
+              className="inline-flex items-center gap-2 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm px-5 py-3 cursor-pointer"
+            >
+              + List Your Tiffin
+            </button>
+          </div>
+        </section>
       ) : (
-        <section className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {tiffins.map((tf) => {
-            const kitchenLabel = tf.kitchenName || tf.title || tf.providerName;
-            const phoneNum = tf.providerPhone || tf.phone || "";
-            const videoSrc = tf.videoUrl || tf.liveVideoUrl || "";
-            const monthlyRate = tf.pricePerMonth ?? tf.monthlyPrice ?? 2500;
-            const trialRate = tf.trialPrice3Days ?? 150;
-            const areaLabel = tf.locality ? `${tf.locality}, ${tf.city}` : tf.city;
-            const menuText = tf.menuSample || tf.description || "";
-
-            const trialWa = buildWhatsAppLink(
-              phoneNum,
-              `Namaste ${tf.providerName}, I saw '${kitchenLabel}' on SahiThikana and want to book a 3-Day Tiffin Trial (Rs ${trialRate}) in ${areaLabel}.`
-            );
-
-            return (
-              <div
-                key={tf._id}
-                className="bg-white border-2 border-slate-200 rounded-2xl overflow-hidden shadow-xs flex flex-col"
-              >
-                <div className="bg-slate-950 aspect-video relative">
-                  {videoSrc ? (
-                    <video
-                      src={videoSrc}
-                      controls
-                      playsInline
-                      preload="metadata"
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center text-xs text-slate-300">
-                      No video available
-                    </div>
-                  )}
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {tiffins.map((item) => (
+            <div
+              key={item._id}
+              className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2.5 shadow-sm"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    {item.kitchenName}
+                  </h3>
+                  <p className="text-xs text-slate-600">
+                    {item.city}
+                    {item.locality ? ` • ${item.locality}` : ""}
+                  </p>
                 </div>
-                <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
-                  <div>
-                    <div className="text-xs font-bold text-teal-800">{areaLabel}</div>
-                    <h3 className="font-extrabold text-slate-900 text-base mt-0.5">
-                      {kitchenLabel}
-                    </h3>
-                    <p className="text-xs text-slate-600 mt-1">{menuText}</p>
-                  </div>
-                  <div className="pt-3 border-t border-slate-100 space-y-2.5">
-                    <div className="flex justify-between items-center text-sm">
-                      <span className="font-extrabold text-orange-700">
-                        ₹{trialRate} (3 Days)
-                      </span>
-                      <span className="font-extrabold text-slate-900">₹{monthlyRate}/mo</span>
-                    </div>
-                    <a
-                      href={trialWa}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="block w-full text-center bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-2.5 rounded-xl text-xs"
-                    >
-                      {readLabel(t, "tiffinBookTrialBtn", "Book 3-Day Trial on WhatsApp")}
-                    </a>
-                  </div>
-                </div>
+                {item.isVerified ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-bold px-2.5 py-0.5">
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Verified
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-bold px-2.5 py-0.5">
+                    Pending Review
+                  </span>
+                )}
               </div>
-            );
-          })}
+
+              <div className="text-sm font-extrabold text-orange-700">
+                ₹{item.monthlyPrice} / month
+                {item.trialAvailable ? (
+                  <span className="ml-2 text-xs font-semibold text-slate-600">
+                    • 3-Day Trial Available
+                  </span>
+                ) : null}
+              </div>
+
+              {item.hygieneNote && (
+                <p className="text-xs text-slate-600">{item.hygieneNote}</p>
+              )}
+            </div>
+          ))}
         </section>
       )}
     </main>

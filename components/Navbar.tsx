@@ -1,9 +1,9 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useLang } from "@/components/LangContext";
 import { LanguageSwitcherBar } from "@/components/SahiThikanaControls";
 import BrandLogo from "@/components/BrandLogo";
@@ -16,13 +16,18 @@ const NAV_ITEMS = [
   { href: "/admin", fallback: "Admin", hiFallback: "एडमिन" },
 ] as const;
 
-type StandardRole = "tenant" | "owner";
-type ActiveRole = StandardRole | "admin";
+type VerifiedRole = "" | "tenant" | "owner" | "admin";
 
-const ADMIN_PIN_CODE =
-  (typeof process !== "undefined" && process.env.NEXT_PUBLIC_ADMIN_PIN
-    ? process.env.NEXT_PUBLIC_ADMIN_PIN.trim()
-    : "") || "2026";
+interface SessionUser {
+  _id?: string;
+  name?: string;
+  phone?: string;
+  role?: string;
+}
+
+interface AuthSessionResponse {
+  user?: SessionUser | null;
+}
 
 interface LangContextShape {
   lang?: unknown;
@@ -37,77 +42,89 @@ function getDictValue(t: unknown, key: string): string | undefined {
   return typeof val === "string" ? val : undefined;
 }
 
+function normalizeRole(raw: unknown): VerifiedRole {
+  if (typeof raw !== "string") return "";
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned === "tenant" || cleaned === "owner" || cleaned === "admin") {
+    return cleaned;
+  }
+  return "";
+}
+
 function NavbarInner() {
   const pathname = usePathname();
+  const router = useRouter();
   const ctx = useLang() as unknown as LangContextShape;
 
   const currentLang = typeof ctx?.lang === "string" && ctx.lang ? ctx.lang : "en";
   const isHindi = currentLang === "hi";
   const dict = ctx?.t;
 
-  const [role, setRole] = useState<string>("");
+  const [role, setRole] = useState<VerifiedRole>("");
+  const [userName, setUserName] = useState<string>("");
   const [mounted, setMounted] = useState<boolean>(false);
   const [modalOpen, setModalOpen] = useState<boolean>(false);
-  const [adminPinInput, setAdminPinInput] = useState<string>("");
-  const [pinError, setPinError] = useState<string>("");
+  const [signingOut, setSigningOut] = useState<boolean>(false);
 
-  useEffect(() => {
-    setMounted(true);
+  const syncSession = useCallback(async () => {
     try {
-      const savedRole = window.localStorage.getItem("sahithikana_role");
-      if (savedRole === "tenant" || savedRole === "owner" || savedRole === "admin") {
-        setRole(savedRole);
-      }
+      const res = await fetch("/api/auth", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      const data = (await res.json()) as AuthSessionResponse;
+      const verified = normalizeRole(data.user?.role);
+      setRole(verified);
+      setUserName(typeof data.user?.name === "string" ? data.user.name : "");
     } catch (error) {
-      console.error("[Navbar] Failed to read role from localStorage:", error);
+      console.error("[Navbar] Failed to verify auth session:", error);
+      setRole("");
+      setUserName("");
     }
   }, []);
 
-  const persistRole = (nextRole: ActiveRole | "") => {
-    setRole(nextRole);
-    setPinError("");
-    setAdminPinInput("");
+  useEffect(() => {
+    setMounted(true);
+    void syncSession();
+
+    const handleAuthChange = () => {
+      void syncSession();
+    };
+
+    window.addEventListener("sahithikana-auth-change", handleAuthChange);
+    return () => {
+      window.removeEventListener("sahithikana-auth-change", handleAuthChange);
+    };
+  }, [syncSession]);
+
+  const handleOpenLoginWithRole = (selectedRole: "tenant" | "owner") => {
+    setModalOpen(false);
+    router.push(`/login?role=${selectedRole}`);
+  };
+
+  const handleOpenAdmin = () => {
+    setModalOpen(false);
+    router.push("/admin");
+  };
+
+  const handleSignOut = async () => {
+    setSigningOut(true);
     try {
-      if (nextRole) {
-        window.localStorage.setItem("sahithikana_role", nextRole);
-      } else {
-        window.localStorage.removeItem("sahithikana_role");
-      }
-      window.dispatchEvent(new Event("sahithikana-role-change"));
+      await fetch("/api/auth", {
+        method: "DELETE",
+        credentials: "include",
+      });
+      setRole("");
+      setUserName("");
+      setModalOpen(false);
+      window.dispatchEvent(new Event("sahithikana-auth-change"));
+      router.refresh();
     } catch (error) {
-      console.error("[Navbar] Failed to persist role in localStorage:", error);
+      console.error("[Navbar] Failed to sign out:", error);
+    } finally {
+      setSigningOut(false);
     }
-  };
-
-  const handleSelectStandardRole = (selected: StandardRole) => {
-    persistRole(selected);
-    setModalOpen(false);
-  };
-
-  const handleUnlockAdmin = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    const enteredPin = adminPinInput.trim();
-    if (!enteredPin) {
-      setPinError(
-        isHindi ? "कृपया Admin PIN दर्ज करें।" : "Please enter the Admin PIN."
-      );
-      return;
-    }
-    if (enteredPin !== ADMIN_PIN_CODE) {
-      setPinError(
-        isHindi
-          ? "गलत Admin PIN। केवल अधिकृत एडमिन ही यह रोल सक्रिय कर सकता है।"
-          : "Incorrect Admin PIN. Only authorized admin can activate this role."
-      );
-      return;
-    }
-    persistRole("admin");
-    setModalOpen(false);
-  };
-
-  const handleExitRole = () => {
-    persistRole("");
-    setModalOpen(false);
   };
 
   const handleLanguageChange = (nextLang: string) => {
@@ -160,13 +177,20 @@ function NavbarInner() {
                 SahiThikana Access
               </span>
               <h2 className="mt-1.5 text-lg font-bold text-slate-900">
-                {isHindi ? "लॉगिन और रोल चुनें" : "Login & Select Role"}
+                {isHindi ? "सत्यापित लॉगिन और रोल" : "Verified Login & Account"}
               </h2>
               <p className="mt-1 text-xs text-slate-600">
                 {isHindi
-                  ? "छात्र/किरायेदार या मकान मालिक आसानी से चुन सकते हैं। एडमिन के लिए PIN आवश्यक है।"
-                  : "Tenants and owners can switch directly. Admin role requires a PIN."}
+                  ? "सुरक्षित सेशन के लिए लॉगिन पेज खोलें। रोल बदलाव सर्वर से सत्यापित होता है।"
+                  : "Continue to verified sign-in. Role permissions are enforced by the server session."}
               </p>
+              {userName && role && (
+                <p className="mt-1.5 text-xs font-semibold text-teal-800">
+                  {isHindi
+                    ? `सक्रिय खाता: ${userName} (${role.toUpperCase()})`
+                    : `Active session: ${userName} (${role.toUpperCase()})`}
+                </p>
+              )}
             </div>
             <button
               type="button"
@@ -180,7 +204,7 @@ function NavbarInner() {
           <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
             <button
               type="button"
-              onClick={() => handleSelectStandardRole("tenant")}
+              onClick={() => handleOpenLoginWithRole("tenant")}
               className={`rounded-xl border p-3 text-left transition cursor-pointer ${
                 role === "tenant"
                   ? "border-orange-500 bg-orange-50 text-orange-900"
@@ -192,14 +216,14 @@ function NavbarInner() {
               </div>
               <div className="mt-0.5 text-[11px] text-slate-600">
                 {isHindi
-                  ? "कमरे, टिफिन और वॉल्ट देखें"
-                  : "Browse rooms, tiffin & vault"}
+                  ? "लॉगिन करके कमरे, टिफिन और वॉल्ट देखें"
+                  : "Sign in to browse rooms, tiffin & vault"}
               </div>
             </button>
 
             <button
               type="button"
-              onClick={() => handleSelectStandardRole("owner")}
+              onClick={() => handleOpenLoginWithRole("owner")}
               className={`rounded-xl border p-3 text-left transition cursor-pointer ${
                 role === "owner"
                   ? "border-orange-500 bg-orange-50 text-orange-900"
@@ -211,61 +235,58 @@ function NavbarInner() {
               </div>
               <div className="mt-0.5 text-[11px] text-slate-600">
                 {isHindi
-                  ? "कमरा या टिफिन लिस्ट करें"
-                  : "List room or tiffin service"}
+                  ? "सत्यापित ओनर लॉगिन और लिस्टिंग एक्सेस"
+                  : "Sign in for owner account & listing access"}
               </div>
             </button>
           </div>
 
-          <form
-            onSubmit={handleUnlockAdmin}
-            className="mt-4 rounded-xl border border-orange-200 bg-orange-50/70 p-3.5"
-          >
-            <label
-              htmlFor="navbar-admin-pin"
-              className="block text-xs font-bold text-orange-950"
-            >
-              {isHindi
-                ? "एडमिन लॉगिन (Admin PIN / Key)"
-                : "Admin Login (Admin PIN / Key)"}
-            </label>
-            <div className="mt-2 flex flex-col sm:flex-row gap-2">
-              <input
-                id="navbar-admin-pin"
-                type="password"
-                value={adminPinInput}
-                onChange={(e) => {
-                  setAdminPinInput(e.target.value);
-                  if (pinError) setPinError("");
-                }}
-                placeholder={isHindi ? "Admin PIN दर्ज करें" : "Enter Admin PIN"}
-                className="w-full rounded-lg border border-orange-300 bg-white px-3 py-1.5 text-sm text-slate-900 focus:border-orange-500 focus:outline-none"
-              />
-              <button
-                type="submit"
-                className="shrink-0 rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-orange-700 cursor-pointer"
-              >
-                {isHindi ? "एडमिन खोलें" : "Unlock Admin"}
-              </button>
+          <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div>
+              <div className="text-xs font-bold text-orange-950">
+                {isHindi ? "एडमिन पोर्टल (Admin Console)" : "Admin Console"}
+              </div>
+              <div className="text-[11px] text-slate-600">
+                {isHindi
+                  ? "एडमिन सत्यापन सर्वर-साइड से होता है।"
+                  : "Admin access is verified server-side."}
+              </div>
             </div>
-            {pinError && (
-              <p className="mt-2 text-xs font-medium text-red-600">{pinError}</p>
-            )}
-          </form>
+            <button
+              type="button"
+              onClick={handleOpenAdmin}
+              className="shrink-0 rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-orange-700 cursor-pointer"
+            >
+              {isHindi ? "एडमिन खोलें" : "Open Admin"}
+            </button>
+          </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
             {role ? (
               <button
                 type="button"
-                onClick={handleExitRole}
+                disabled={signingOut}
+                onClick={() => {
+                  void handleSignOut();
+                }}
                 className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
               >
-                {isHindi ? "वर्तमान रोल हटाएं (Exit)" : "Clear Current Role (Exit)"}
+                {signingOut
+                  ? isHindi
+                    ? "लॉगआउट हो रहा है..."
+                    : "Signing out..."
+                  : isHindi
+                    ? "सेशन समाप्त करें (Exit)"
+                    : "Sign Out Session (Exit)"}
               </button>
             ) : (
-              <span className="text-[11px] text-slate-500">
-                {isHindi ? "अभी कोई रोल लॉक नहीं है" : "No role currently active"}
-              </span>
+              <Link
+                href="/login"
+                onClick={() => setModalOpen(false)}
+                className="text-xs font-semibold text-teal-800 hover:underline"
+              >
+                {isHindi ? "पूरा लॉगिन पेज खोलें" : "Open full login page"}
+              </Link>
             )}
 
             <button
@@ -321,8 +342,7 @@ function NavbarInner() {
           <button
             type="button"
             onClick={() => {
-              setPinError("");
-              setAdminPinInput("");
+              void syncSession();
               setModalOpen(true);
             }}
             className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-orange-600 cursor-pointer"
@@ -333,7 +353,10 @@ function NavbarInner() {
           {role && (
             <button
               type="button"
-              onClick={handleExitRole}
+              disabled={signingOut}
+              onClick={() => {
+                void handleSignOut();
+              }}
               className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-800 hover:bg-orange-100 cursor-pointer"
             >
               {exitButtonText}

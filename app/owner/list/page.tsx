@@ -29,8 +29,19 @@ interface CreatePropertyResponse {
   error?: string;
 }
 
+interface SessionUser {
+  _id?: string;
+  name?: string;
+  phone?: string;
+  role?: string;
+}
+
+interface AuthSessionResponse {
+  user?: SessionUser | null;
+}
+
 type LangDict = Record<string, string | undefined>;
-type ActiveRole = "" | "tenant" | "owner" | "admin";
+type VerifiedRole = "none" | "tenant" | "owner" | "admin";
 
 function readLabel(dict: unknown, key: string, fallback: string): string {
   if (!dict || typeof dict !== "object") return fallback;
@@ -38,18 +49,13 @@ function readLabel(dict: unknown, key: string, fallback: string): string {
   return typeof val === "string" && val.trim().length > 0 ? val : fallback;
 }
 
-function readStoredRole(): ActiveRole {
-  if (typeof window === "undefined") return "";
-  try {
-    const raw = (window.localStorage.getItem("sahithikana_role") || "").trim().toLowerCase();
-    if (raw === "tenant" || raw === "owner" || raw === "admin") {
-      return raw;
-    }
-    return "";
-  } catch (err) {
-    console.error("[OwnerListPage] Failed to read role:", err);
-    return "";
+function normalizeRole(raw: unknown): VerifiedRole {
+  if (typeof raw !== "string") return "none";
+  const cleaned = raw.trim().toLowerCase();
+  if (cleaned === "tenant" || cleaned === "owner" || cleaned === "admin") {
+    return cleaned;
   }
+  return "none";
 }
 
 function uploadVideoWithProgress(
@@ -99,7 +105,8 @@ export default function OwnerListPage() {
   const { t } = useLang();
 
   const [roleChecked, setRoleChecked] = useState(false);
-  const [role, setRole] = useState<ActiveRole>("");
+  const [role, setRole] = useState<VerifiedRole>("none");
+  const [sessionUser, setSessionUser] = useState<SessionUser | null>(null);
 
   const [ownerName, setOwnerName] = useState("");
   const [ownerPhone, setOwnerPhone] = useState("");
@@ -125,41 +132,81 @@ export default function OwnerListPage() {
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
-    const syncRole = () => {
-      setRole(readStoredRole());
-      setRoleChecked(true);
-    };
+    let active = true;
 
-    syncRole();
-    window.addEventListener("sahithikana-role-change", syncRole);
-    window.addEventListener("storage", syncRole);
+    async function syncServerSession() {
+      try {
+        const res = await fetch("/api/auth", {
+          method: "GET",
+          credentials: "include",
+          cache: "no-store",
+        });
+        const data = (await res.json()) as AuthSessionResponse;
+        if (!active) return;
 
-    return () => {
-      window.removeEventListener("sahithikana-role-change", syncRole);
-      window.removeEventListener("storage", syncRole);
-    };
-  }, []);
+        const user = data.user || null;
+        const serverRole = normalizeRole(user?.role);
+        setSessionUser(user);
+        setRole(serverRole);
 
-  function activateOwnerRole() {
-    try {
-      window.localStorage.setItem("sahithikana_role", "owner");
-      window.dispatchEvent(new Event("sahithikana-role-change"));
-    } catch (err) {
-      console.error("[OwnerListPage] Failed to activate owner role:", err);
+        if (user?.name && !ownerName) {
+          setOwnerName(user.name);
+        }
+        if (user?.phone && !ownerPhone) {
+          setOwnerPhone(user.phone);
+        }
+      } catch (err) {
+        console.error("[OwnerListPage] Failed to verify server session:", err);
+        if (active) {
+          setSessionUser(null);
+          setRole("none");
+        }
+      } finally {
+        if (active) {
+          setRoleChecked(true);
+        }
+      }
     }
-    setRole("owner");
-    setRoleChecked(true);
+
+    void syncServerSession();
+
+    const handleAuthChange = () => {
+      void syncServerSession();
+    };
+
+    window.addEventListener("sahithikana-auth-change", handleAuthChange);
+    return () => {
+      active = false;
+      window.removeEventListener("sahithikana-auth-change", handleAuthChange);
+    };
+  }, [ownerName, ownerPhone]);
+
+  async function verifyCurrentRole(): Promise<VerifiedRole> {
+    try {
+      const res = await fetch("/api/auth", {
+        method: "GET",
+        credentials: "include",
+        cache: "no-store",
+      });
+      const data = (await res.json()) as AuthSessionResponse;
+      const verified = normalizeRole(data.user?.role);
+      setSessionUser(data.user || null);
+      setRole(verified);
+      return verified;
+    } catch {
+      return "none";
+    }
   }
 
   function captureGps() {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       setIsError(true);
-      setStatus("GPS is not supported on this device.");
+      setStatus("GPS location is not supported on this device.");
       return;
     }
 
     setIsError(false);
-    setStatus("Capturing GPS location...");
+    setStatus("Capturing GPS coordinates...");
 
     navigator.geolocation.getCurrentPosition(
       (pos) => {
@@ -173,18 +220,18 @@ export default function OwnerListPage() {
       (err) => {
         console.error("[OwnerListPage] GPS error:", err);
         setIsError(true);
-        setStatus("Could not lock GPS location. Please allow location access.");
+        setStatus("Unable to capture GPS location. Please allow location permission and try again.");
       },
       { enableHighAccuracy: true, timeout: 10000 }
     );
   }
 
   async function submitListing() {
-    const currentRole = readStoredRole();
+    const currentRole = await verifyCurrentRole();
     if (currentRole !== "owner" && currentRole !== "admin") {
       setIsError(true);
       setCanRetry(false);
-      setStatus("Only Owner or Admin role can publish a room listing.");
+      setStatus("Only verified Owner or Admin accounts can publish room listings.");
       return;
     }
 
@@ -192,7 +239,7 @@ export default function OwnerListPage() {
     if (!vCheck.ok) {
       setIsError(true);
       setCanRetry(false);
-      setStatus(vCheck.error || "Please select a valid video file (max 100 MB).");
+      setStatus(vCheck.error || "Please select a valid video file (up to 100 MB).");
       return;
     }
 
@@ -206,11 +253,18 @@ export default function OwnerListPage() {
       const signRes = await fetch("/api/upload/sign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({ folder: "sahithikana_rooms" }),
       });
       const signData = (await signRes.json()) as SignUploadResponse;
-      if (!signRes.ok || !signData.cloudName || !signData.apiKey || !signData.signature || !signData.timestamp) {
-        throw new Error(signData.error || "Failed to sign upload request");
+      if (
+        !signRes.ok ||
+        !signData.cloudName ||
+        !signData.apiKey ||
+        !signData.signature ||
+        !signData.timestamp
+      ) {
+        throw new Error(signData.error || "Failed to sign upload request.");
       }
 
       setStatus("Step 2/3: Uploading room walkthrough video (0%)...");
@@ -228,10 +282,10 @@ export default function OwnerListPage() {
       });
 
       if (!uploadData.secure_url) {
-        throw new Error("Video upload did not return a valid URL");
+        throw new Error("Video upload completed without a valid media URL.");
       }
 
-      setStatus("Step 3/3: Saving property listing...");
+      setStatus("Step 3/3: Publishing property listing...");
       const amenities = amenitiesText
         .split(",")
         .map((item) => item.trim())
@@ -240,6 +294,7 @@ export default function OwnerListPage() {
       const createRes = await fetch("/api/properties", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "include",
         body: JSON.stringify({
           ownerName: ownerName.trim(),
           ownerPhone: ownerPhone.trim(),
@@ -266,7 +321,7 @@ export default function OwnerListPage() {
 
       const createData = (await createRes.json()) as CreatePropertyResponse;
       if (!createRes.ok) {
-        throw new Error(createData.error || "Failed to save room listing");
+        throw new Error(createData.error || "Failed to publish room listing.");
       }
 
       const createdId = createData.property?._id || createData.id;
@@ -277,7 +332,7 @@ export default function OwnerListPage() {
       }
     } catch (err: unknown) {
       console.error("[OwnerListPage] Submit error:", err);
-      const message = err instanceof Error ? err.message : "Failed to publish listing";
+      const message = err instanceof Error ? err.message : "Failed to publish listing.";
       setIsError(true);
       setCanRetry(true);
       setStatus(`Error: ${message}`);
@@ -294,8 +349,40 @@ export default function OwnerListPage() {
   if (!roleChecked) {
     return (
       <main className="max-w-3xl mx-auto px-4 py-10">
-        <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 text-center text-sm font-bold text-slate-700">
-          Checking Owner access...
+        <div className="bg-white border-2 border-slate-200 rounded-3xl p-6 text-center text-sm font-bold text-slate-700 animate-pulse">
+          Verifying session and owner access...
+        </div>
+      </main>
+    );
+  }
+
+  if (!sessionUser || role === "none") {
+    return (
+      <main className="max-w-3xl mx-auto px-4 py-10">
+        <div className="bg-white border-2 border-teal-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
+          <span className="inline-block text-xs font-bold uppercase tracking-wider bg-teal-100 text-teal-900 px-3 py-1 rounded-full">
+            Authentication Required
+          </span>
+          <h1 className="text-2xl font-extrabold text-slate-900">
+            Sign In With an Owner Account to List Rooms
+          </h1>
+          <p className="text-sm text-slate-600">
+            Listing rooms requires an authenticated owner session. Please sign in to continue.
+          </p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            <Link
+              href="/login?next=/owner/list&role=owner"
+              className="rounded-xl bg-teal-800 hover:bg-teal-900 text-white text-sm font-bold px-4 py-2.5"
+            >
+              Sign In to Continue
+            </Link>
+            <Link
+              href="/"
+              className="rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-bold px-4 py-2.5"
+            >
+              Browse Listings
+            </Link>
+          </div>
         </div>
       </main>
     );
@@ -312,21 +399,21 @@ export default function OwnerListPage() {
             Owner Access Required to List Rooms
           </h1>
           <p className="text-sm text-slate-600">
-            Current role: <span className="font-bold uppercase text-slate-900">{role || "NONE"}</span>. Bina role chune ya Tenant role mein room listing allow nahi hai. Room list karne ke liye Owner role activate karein.
+            Current account role: <span className="font-bold uppercase text-slate-900">{role}</span>.
+            Tenant accounts cannot publish room listings directly. Sign in with an approved owner account to continue.
           </p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            <button
-              type="button"
-              onClick={activateOwnerRole}
-              className="rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-extrabold px-4 py-2.5 cursor-pointer"
+            <Link
+              href="/login?next=/owner/list&role=owner"
+              className="rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-sm font-extrabold px-4 py-2.5"
             >
-              Switch to Owner Role
-            </button>
+              Sign In as Owner
+            </Link>
             <Link
               href="/"
               className="rounded-xl border-2 border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-800 text-sm font-bold px-4 py-2.5"
             >
-              Go to Home
+              Return to Home
             </Link>
           </div>
         </div>
