@@ -15,6 +15,7 @@ import {
   LogIn,
   AlertTriangle,
   CheckCircle2,
+  Sparkles,
 } from "lucide-react";
 
 type UserRole = "tenant" | "owner" | "tiffin";
@@ -76,7 +77,9 @@ export default function HomePage() {
   const [cityQuery, setCityQuery] = useState("");
   const [budgetTier, setBudgetTier] = useState<BudgetTier>("all");
   const [boostedOnly, setBoostedOnly] = useState(false);
-  const [sortOrder, setSortOrder] = useState<"verified" | "rent_asc">("verified");
+  const [sortOrder, setSortOrder] = useState<"verified" | "rent_asc">(
+    "verified"
+  );
 
   const [properties, setProperties] = useState<PropertyItem[]>([]);
   const [loadingProps, setLoadingProps] = useState(false);
@@ -168,87 +171,102 @@ export default function HomePage() {
   if (!authChecked) {
     return (
       <main className="max-w-5xl mx-auto px-4 py-12">
-        <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-600">
-          Checking session &amp; role access...
+        <div className="rounded-3xl border border-stone-200 bg-white/90 p-8 text-center text-sm font-medium text-stone-600 shadow-xs">
+          Preparing your workspace...
         </div>
       </main>
     );
   }
 
-  // 1. Entry Flow for Unauthenticated / QR / Link Visitors: Clean Login / Signup First
+  // 1. Guest Entry: Clean 3-Role Sign-In / Sign-Up Before Workspace
   if (!isLoggedIn) {
     return (
-      <main className="max-w-4xl mx-auto px-4 py-8 sm:py-14 space-y-6">
-        <section className="rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-900 text-white p-6 sm:p-10 shadow-sm space-y-6">
+      <main className="max-w-5xl mx-auto px-4 py-8 sm:py-14 space-y-6">
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-stone-950 via-teal-950 to-emerald-950 text-stone-50 p-6 sm:p-10 shadow-xl border border-white/10 space-y-7">
           <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold bg-white/15 border border-white/25 px-3.5 py-1 rounded-full">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold bg-white/10 border border-white/15 px-3.5 py-1.5 rounded-full text-emerald-200">
               <ShieldCheck className="w-4 h-4 text-emerald-300" />
-              SahiThikana Zero-Brokerage Entry
+              Direct Owner Rooms &amp; Real Kitchens • Zero Brokerage
             </div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold leading-tight">
-              Sign In or Sign Up by Your Role
+            <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.08]">
+              Pick your role to enter SahiThikana.
             </h1>
-            <p className="text-xs sm:text-sm text-teal-50/90">
-              Select whether you are entering as a Tenant, Property Owner, or Tiffin
-              Service. Owners and Tiffin Services complete anti-broker verification
-              before full listing access.
+            <p className="text-xs sm:text-base text-stone-300 leading-relaxed">
+              Tenants get verified rooms, honest agreements, and home meals.
+              Property Owners and Tiffin Kitchens go through anti-broker checks
+              before going live.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
             <Link
               href="/login?role=tenant"
-              className="rounded-2xl bg-white text-slate-900 hover:bg-teal-50 p-4 transition space-y-1.5 shadow-xs"
+              className="group rounded-2xl bg-white text-stone-900 hover:-translate-y-0.5 hover:shadow-lg p-4 sm:p-5 transition-all space-y-2"
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-extrabold">Tenant</span>
                 <UserCheck className="w-4 h-4 text-teal-700" />
               </div>
-              <p className="text-xs text-slate-600">
-                Browse verified rooms, tiffins &amp; rent agreement protection.
+              <p className="text-xs text-stone-600 leading-relaxed">
+                Search rooms by city and budget, check agreements, and book
+                home tiffins.
               </p>
+              <div className="inline-flex items-center gap-1 text-xs font-bold text-teal-800 pt-1">
+                Continue as Tenant{" "}
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+              </div>
             </Link>
 
             <Link
               href="/login?role=owner"
-              className="rounded-2xl bg-white text-slate-900 hover:bg-teal-50 p-4 transition space-y-1.5 shadow-xs"
+              className="group rounded-2xl bg-white text-stone-900 hover:-translate-y-0.5 hover:shadow-lg p-4 sm:p-5 transition-all space-y-2"
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-extrabold">Property Owner</span>
                 <Building2 className="w-4 h-4 text-teal-700" />
               </div>
-              <p className="text-xs text-slate-600">
-                Anti-broker check &amp; verified direct room/property management.
+              <p className="text-xs text-stone-600 leading-relaxed">
+                List your own rooms directly after ownership and anti-broker
+                declaration.
               </p>
+              <div className="inline-flex items-center gap-1 text-xs font-bold text-teal-800 pt-1">
+                Continue as Owner{" "}
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+              </div>
             </Link>
 
             <Link
               href="/login?role=tiffin"
-              className="rounded-2xl bg-white text-slate-900 hover:bg-teal-50 p-4 transition space-y-1.5 shadow-xs"
+              className="group rounded-2xl bg-white text-stone-900 hover:-translate-y-0.5 hover:shadow-lg p-4 sm:p-5 transition-all space-y-2"
             >
               <div className="flex items-center justify-between">
                 <span className="text-sm font-extrabold">Tiffin Service</span>
                 <UtensilsCrossed className="w-4 h-4 text-orange-600" />
               </div>
-              <p className="text-xs text-slate-600">
-                Real kitchen verification &amp; tiffin service management.
+              <p className="text-xs text-stone-600 leading-relaxed">
+                Run a real home or mess kitchen with 3-day trials and clear
+                monthly plans.
               </p>
+              <div className="inline-flex items-center gap-1 text-xs font-bold text-orange-700 pt-1">
+                Continue as Tiffin{" "}
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+              </div>
             </Link>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/15">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/15">
             <Link
               href="/login"
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 font-extrabold text-xs sm:text-sm px-5 py-2.5 transition"
+              className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs sm:text-sm px-5 py-2.5 transition"
             >
               <LogIn className="w-4 h-4" />
-              Open Full Login / Signup Screen
+              Sign In / Sign Up Screen
             </Link>
             <Link
               href="/install"
-              className="text-xs font-bold text-teal-100 hover:underline"
+              className="text-xs font-bold text-emerald-200 hover:text-white underline underline-offset-4"
             >
-              Install App on Phone →
+              Add SahiThikana to Home Screen →
             </Link>
           </div>
         </section>
@@ -256,22 +274,22 @@ export default function HomePage() {
     );
   }
 
-  // 2. Property Owner Workspace (Strictly Role-Isolated: No Tiffin Provider or Tenant Clutter)
+  // 2. Property Owner Workspace (Role-Isolated)
   if (activeRole === "owner") {
     const canListRooms = verificationStatus === "verified";
     return (
       <main className="max-w-5xl mx-auto px-4 py-8 sm:py-10 space-y-6">
-        <section className="rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-900 text-white p-6 sm:p-8 shadow-sm space-y-5">
+        <section className="rounded-3xl bg-gradient-to-br from-stone-950 via-teal-950 to-emerald-950 text-white p-6 sm:p-8 shadow-lg border border-white/10 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-xs font-bold bg-white/15 border border-white/25 px-3 py-1 rounded-full">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold bg-white/10 border border-white/15 px-3 py-1 rounded-full text-emerald-200">
                 <Building2 className="w-3.5 h-3.5 text-emerald-300" />
-                Property Owner Workspace
+                Owner Desk • Direct Property Management
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold">
-                Welcome, {sessionUser?.name || "Property Owner"}
+              <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
+                Hey {sessionUser?.name || "Owner"}
               </h1>
-              <p className="text-xs sm:text-sm text-teal-50/90">
+              <p className="text-xs sm:text-sm text-stone-300">
                 {sessionUser?.businessOrKitchenName
                   ? `Property: ${sessionUser.businessOrKitchenName}`
                   : "Direct Owner Account"}{" "}
@@ -281,19 +299,19 @@ export default function HomePage() {
 
             <Link
               href="/login?role=owner"
-              className="inline-flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold px-3.5 py-2 self-start"
+              className="inline-flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold px-3.5 py-2 self-start transition"
             >
-              Update Verification / Switch Role
+              Edit Proof / Switch Role
             </Link>
           </div>
 
           <div
             className={`rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
               verificationStatus === "verified"
-                ? "bg-emerald-950/50 border-emerald-300/40 text-emerald-100"
+                ? "bg-emerald-950/60 border-emerald-400/35 text-emerald-100"
                 : verificationStatus === "rejected_broker"
-                ? "bg-red-950/60 border-red-300/40 text-red-100"
-                : "bg-amber-950/50 border-amber-300/40 text-amber-100"
+                ? "bg-red-950/65 border-red-400/35 text-red-100"
+                : "bg-amber-950/55 border-amber-400/35 text-amber-100"
             }`}
           >
             <div className="flex items-start gap-2.5 text-xs sm:text-sm">
@@ -303,15 +321,15 @@ export default function HomePage() {
                 <AlertTriangle className="w-4 h-4 text-amber-300 mt-0.5 shrink-0" />
               )}
               <div>
-                <span className="font-extrabold uppercase">
-                  Verification Status: {verificationStatus}
+                <span className="font-extrabold uppercase tracking-wide">
+                  Verification: {verificationStatus}
                 </span>
                 <p className="text-xs opacity-90 mt-0.5">
                   {verificationStatus === "verified"
-                    ? "Anti-broker check verified. You can add and manage rooms/properties."
+                    ? "Your owner profile is verified. You can add and update room listings."
                     : verificationStatus === "rejected_broker"
-                    ? "Account flagged during anti-broker review. Full property publishing is restricted."
-                    : "Your anti-broker & ownership details are pending verification review. Full room publishing unlocks once verified."}
+                    ? "This account was flagged during anti-broker review. Listing tools are disabled."
+                    : "Anti-broker and ownership details are queued for check. Room publishing opens once verified."}
                 </p>
               </div>
             </div>
@@ -319,40 +337,46 @@ export default function HomePage() {
             {canListRooms ? (
               <Link
                 href="/owner/list"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-xs px-4 py-2.5 shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs px-4 py-2.5 shrink-0 transition"
               >
-                Add / Manage Rooms <ArrowRight className="w-3.5 h-3.5" />
+                Manage Rooms <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 border border-white/20 text-xs font-bold px-3.5 py-2 shrink-0">
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold px-3.5 py-2 shrink-0">
                 <Lock className="w-3.5 h-3.5" />
-                Publishing Locked Until Verified
+                Locked Until Verified
               </span>
             )}
           </div>
         </section>
 
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3 shadow-xs">
-          <h2 className="text-base font-extrabold text-slate-900">
-            Owner Verification Summary
+        <section className="rounded-3xl border border-stone-200 bg-white p-6 space-y-3 shadow-xs">
+          <h2 className="text-base font-extrabold text-stone-900">
+            Account &amp; Proof Snapshot
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-              <div className="text-slate-500 font-semibold">Anti-Broker Declaration</div>
-              <div className="text-slate-900 font-extrabold mt-1">
-                {sessionUser?.nonBrokerDeclared ? "Declared Non-Broker" : "Not Declared"}
+            <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5">
+              <div className="text-stone-500 font-semibold">
+                Non-Broker Pledge
+              </div>
+              <div className="text-stone-900 font-extrabold mt-1">
+                {sessionUser?.nonBrokerDeclared ? "Confirmed" : "Not Confirmed"}
               </div>
             </div>
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-              <div className="text-slate-500 font-semibold">Proof Reference</div>
-              <div className="text-slate-900 font-extrabold mt-1 truncate">
-                {sessionUser?.verificationProof || "Pending"}
+            <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5">
+              <div className="text-stone-500 font-semibold">
+                Ownership / ID Ref
+              </div>
+              <div className="text-stone-900 font-extrabold mt-1 truncate">
+                {sessionUser?.verificationProof || "Not provided"}
               </div>
             </div>
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-              <div className="text-slate-500 font-semibold">Room Listing Access</div>
-              <div className="text-slate-900 font-extrabold mt-1">
-                {canListRooms ? "Unlocked (Verified)" : "Restricted (Pending)"}
+            <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5">
+              <div className="text-stone-500 font-semibold">
+                Room Publishing
+              </div>
+              <div className="text-stone-900 font-extrabold mt-1">
+                {canListRooms ? "Active" : "Awaiting Verification"}
               </div>
             </div>
           </div>
@@ -361,22 +385,22 @@ export default function HomePage() {
     );
   }
 
-  // 3. Tiffin Service Workspace (Strictly Role-Isolated: No Property Owner or Tenant Clutter)
+  // 3. Tiffin Service Workspace (Role-Isolated)
   if (activeRole === "tiffin") {
     const canManageTiffin = verificationStatus === "verified";
     return (
       <main className="max-w-5xl mx-auto px-4 py-8 sm:py-10 space-y-6">
-        <section className="rounded-3xl bg-gradient-to-br from-orange-700 via-orange-600 to-amber-700 text-white p-6 sm:p-8 shadow-sm space-y-5">
+        <section className="rounded-3xl bg-gradient-to-br from-stone-950 via-orange-950 to-amber-950 text-white p-6 sm:p-8 shadow-lg border border-white/10 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-2 text-xs font-bold bg-white/15 border border-white/25 px-3 py-1 rounded-full">
-                <UtensilsCrossed className="w-3.5 h-3.5 text-amber-200" />
-                Tiffin Service Workspace
+              <div className="inline-flex items-center gap-2 text-xs font-semibold bg-white/10 border border-white/15 px-3 py-1 rounded-full text-amber-200">
+                <UtensilsCrossed className="w-3.5 h-3.5 text-amber-300" />
+                Kitchen Desk • Direct Tiffin Service
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold">
-                Welcome, {sessionUser?.name || "Tiffin Provider"}
+              <h1 className="text-2xl sm:text-4xl font-black tracking-tight">
+                Hey {sessionUser?.name || "Kitchen Partner"}
               </h1>
-              <p className="text-xs sm:text-sm text-orange-50/90">
+              <p className="text-xs sm:text-sm text-stone-300">
                 {sessionUser?.businessOrKitchenName
                   ? `Kitchen: ${sessionUser.businessOrKitchenName}`
                   : "Direct Kitchen Account"}{" "}
@@ -386,19 +410,19 @@ export default function HomePage() {
 
             <Link
               href="/login?role=tiffin"
-              className="inline-flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold px-3.5 py-2 self-start"
+              className="inline-flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold px-3.5 py-2 self-start transition"
             >
-              Update Kitchen Details / Switch Role
+              Edit Kitchen Proof / Switch Role
             </Link>
           </div>
 
           <div
             className={`rounded-2xl p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
               verificationStatus === "verified"
-                ? "bg-emerald-950/45 border-emerald-300/40 text-emerald-100"
+                ? "bg-emerald-950/55 border-emerald-400/35 text-emerald-100"
                 : verificationStatus === "rejected_broker"
-                ? "bg-red-950/60 border-red-300/40 text-red-100"
-                : "bg-slate-950/40 border-amber-200/40 text-amber-100"
+                ? "bg-red-950/65 border-red-400/35 text-red-100"
+                : "bg-amber-950/55 border-amber-400/35 text-amber-100"
             }`}
           >
             <div className="flex items-start gap-2.5 text-xs sm:text-sm">
@@ -408,15 +432,15 @@ export default function HomePage() {
                 <AlertTriangle className="w-4 h-4 text-amber-300 mt-0.5 shrink-0" />
               )}
               <div>
-                <span className="font-extrabold uppercase">
-                  Kitchen Verification Status: {verificationStatus}
+                <span className="font-extrabold uppercase tracking-wide">
+                  Kitchen Status: {verificationStatus}
                 </span>
                 <p className="text-xs opacity-90 mt-0.5">
                   {verificationStatus === "verified"
-                    ? "Verified real kitchen provider. You can create and manage your tiffin listing."
+                    ? "Kitchen verified. You can post and manage your tiffin plans."
                     : verificationStatus === "rejected_broker"
-                    ? "Account flagged during anti-broker review. Tiffin publishing is restricted."
-                    : "Your real-kitchen & anti-broker proof is pending verification review before full publishing."}
+                    ? "Account flagged during anti-broker check. Tiffin posting is restricted."
+                    : "Kitchen and hygiene proof is under review. Listing creation unlocks once verified."}
                 </p>
               </div>
             </div>
@@ -424,40 +448,46 @@ export default function HomePage() {
             {canManageTiffin ? (
               <Link
                 href="/tiffin"
-                className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-900 hover:bg-orange-50 font-extrabold text-xs px-4 py-2.5 shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs px-4 py-2.5 shrink-0 transition"
               >
-                Manage Tiffin Listing <ArrowRight className="w-3.5 h-3.5" />
+                Open Tiffin Console <ArrowRight className="w-3.5 h-3.5" />
               </Link>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 border border-white/20 text-xs font-bold px-3.5 py-2 shrink-0">
+              <span className="inline-flex items-center gap-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold px-3.5 py-2 shrink-0">
                 <Lock className="w-3.5 h-3.5" />
-                Listing Locked Until Verified
+                Locked Until Verified
               </span>
             )}
           </div>
         </section>
 
-        <section className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3 shadow-xs">
-          <h2 className="text-base font-extrabold text-slate-900">
-            Tiffin Provider Verification Summary
+        <section className="rounded-3xl border border-stone-200 bg-white p-6 space-y-3 shadow-xs">
+          <h2 className="text-base font-extrabold text-stone-900">
+            Kitchen Verification Snapshot
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-              <div className="text-slate-500 font-semibold">Anti-Broker Check</div>
-              <div className="text-slate-900 font-extrabold mt-1">
-                {sessionUser?.nonBrokerDeclared ? "Declared Real Kitchen" : "Not Declared"}
+            <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5">
+              <div className="text-stone-500 font-semibold">
+                Real Kitchen Pledge
+              </div>
+              <div className="text-stone-900 font-extrabold mt-1">
+                {sessionUser?.nonBrokerDeclared ? "Confirmed" : "Not Confirmed"}
               </div>
             </div>
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-              <div className="text-slate-500 font-semibold">Hygiene / Proof Ref</div>
-              <div className="text-slate-900 font-extrabold mt-1 truncate">
-                {sessionUser?.verificationProof || "Pending"}
+            <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5">
+              <div className="text-stone-500 font-semibold">
+                Hygiene / FSSAI Ref
+              </div>
+              <div className="text-stone-900 font-extrabold mt-1 truncate">
+                {sessionUser?.verificationProof || "Not provided"}
               </div>
             </div>
-            <div className="rounded-2xl bg-slate-50 border border-slate-200 p-3.5">
-              <div className="text-slate-500 font-semibold">Tiffin Console Access</div>
-              <div className="text-slate-900 font-extrabold mt-1">
-                {canManageTiffin ? "Unlocked (Verified)" : "Restricted (Pending)"}
+            <div className="rounded-2xl bg-stone-50 border border-stone-200 p-3.5">
+              <div className="text-stone-500 font-semibold">
+                Tiffin Console
+              </div>
+              <div className="text-stone-900 font-extrabold mt-1">
+                {canManageTiffin ? "Active" : "Awaiting Verification"}
               </div>
             </div>
           </div>
@@ -466,54 +496,54 @@ export default function HomePage() {
     );
   }
 
-  // 4. Tenant Workspace (Strictly Role-Isolated: Rooms Search, Tiffin Browse, Saboot Vault Only)
+  // 4. Tenant Workspace (Role-Isolated)
   return (
     <main className="max-w-6xl mx-auto px-4 py-6 sm:py-10 space-y-8">
-      <section className="rounded-3xl bg-gradient-to-br from-teal-900 via-teal-800 to-emerald-900 text-white p-6 sm:p-10 shadow-sm space-y-6">
+      <section className="rounded-3xl bg-gradient-to-br from-stone-950 via-teal-950 to-emerald-950 text-white p-6 sm:p-10 shadow-xl border border-white/10 space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-bold bg-white/15 border border-white/25 px-3.5 py-1 rounded-full">
-              <UserCheck className="w-4 h-4 text-emerald-300" />
-              Tenant Workspace • {sessionUser?.name || "Member"}
+            <div className="inline-flex items-center gap-2 text-xs font-semibold bg-white/10 border border-white/15 px-3.5 py-1.5 rounded-full text-emerald-200">
+              <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+              Tenant Space • {sessionUser?.name || "Member"}
             </div>
-            <h1 className="text-2xl sm:text-4xl font-extrabold leading-tight">
-              Verified Rooms &amp; Direct Zero-Brokerage Stays
+            <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.08]">
+              Rooms straight from owners, no middlemen.
             </h1>
-            <p className="text-xs sm:text-sm text-teal-50/90">
-              Search live-video verified rooms by city and budget tier, explore
-              verified tiffins, and protect your deposit with Saboot Vault.
+            <p className="text-xs sm:text-sm text-stone-300 leading-relaxed">
+              Filter rooms by city and monthly budget, check rental terms in
+              Saboot Vault, and try verified home tiffins before committing.
             </p>
           </div>
 
           <Link
             href="/login"
-            className="inline-flex items-center justify-center rounded-xl bg-white/15 hover:bg-white/25 border border-white/25 text-white text-xs font-bold px-3.5 py-2 self-start"
+            className="inline-flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold px-3.5 py-2 self-start transition"
           >
-            Switch Role / Account
+            Switch Role / Profile
           </Link>
         </div>
 
         <form
           onSubmit={runPropertySearch}
-          className="rounded-2xl bg-white text-slate-900 p-4 sm:p-5 shadow-md space-y-4"
+          className="rounded-2xl bg-white text-stone-900 p-4 sm:p-5 shadow-lg space-y-4"
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             <div className="md:col-span-9 relative">
               <label
                 htmlFor="home-city-search"
-                className="block text-xs font-bold text-slate-700 mb-1"
+                className="block text-xs font-bold text-stone-700 mb-1"
               >
-                Search Rooms by City or Locality
+                City or Area
               </label>
               <div className="relative">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="home-city-search"
                   type="text"
                   value={cityQuery}
                   onChange={(e) => setCityQuery(e.target.value)}
-                  placeholder="Enter City Name (e.g., Prayagraj, Sonbhadra, Varanasi, Delhi)..."
-                  className="w-full border border-slate-300 focus:border-teal-700 focus:outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-900"
+                  placeholder="Try Prayagraj, Sonbhadra, Varanasi, or Lucknow..."
+                  className="w-full border border-stone-300 focus:border-teal-700 focus:outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-stone-900"
                 />
               </div>
             </div>
@@ -521,22 +551,22 @@ export default function HomePage() {
             <div className="md:col-span-3 md:self-end">
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-700 text-white font-extrabold text-sm py-2.5 px-4 transition cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold text-sm py-2.5 px-4 transition cursor-pointer"
               >
-                Search Rooms
+                Find Rooms
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-1 border-t border-slate-100 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100 text-xs">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-slate-600">Budget Tier:</span>
+              <span className="font-bold text-stone-600">Budget:</span>
               {(
                 [
-                  { id: "all", label: "All Budgets" },
-                  { id: "local", label: "Local (Under ₹6,000)" },
-                  { id: "plus", label: "Plus (₹6,000 – ₹12,000)" },
-                  { id: "select", label: "Select (Above ₹12,000)" },
+                  { id: "all", label: "All" },
+                  { id: "local", label: "Under ₹6,000" },
+                  { id: "plus", label: "₹6,000 – ₹12,000" },
+                  { id: "select", label: "₹12,000+" },
                 ] as { id: BudgetTier; label: string }[]
               ).map((tier) => (
                 <button
@@ -545,8 +575,8 @@ export default function HomePage() {
                   onClick={() => setBudgetTier(tier.id)}
                   className={`rounded-full px-3 py-1 font-bold transition cursor-pointer ${
                     budgetTier === tier.id
-                      ? "bg-teal-800 text-white"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                      ? "bg-teal-900 text-white"
+                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
                   }`}
                 >
                   {tier.label}
@@ -555,14 +585,14 @@ export default function HomePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 font-semibold text-stone-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={boostedOnly}
                   onChange={(e) => setBoostedOnly(e.target.checked)}
-                  className="rounded border-slate-300"
+                  className="rounded border-stone-300"
                 />
-                Boosted / Featured Only
+                Spotlight only
               </label>
 
               <button
@@ -572,11 +602,11 @@ export default function HomePage() {
                     prev === "verified" ? "rent_asc" : "verified"
                   )
                 }
-                className="rounded-xl border border-slate-300 bg-white hover:bg-slate-50 px-3 py-1.5 font-bold text-slate-700 cursor-pointer"
+                className="rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-3 py-1.5 font-bold text-stone-700 cursor-pointer"
               >
                 {sortOrder === "verified"
-                  ? "Sort: Verified First"
-                  : "Sort: Rent Low to High"}
+                  ? "Verified first"
+                  : "Rent: low to high"}
               </button>
             </div>
           </div>
@@ -586,25 +616,26 @@ export default function HomePage() {
       {hasSearched && (
         <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg sm:text-xl font-extrabold text-slate-900">
-              Search Results {cityQuery.trim() ? `for "${cityQuery.trim()}"` : ""}
+            <h2 className="text-lg sm:text-xl font-extrabold text-stone-900">
+              Matching Rooms{" "}
+              {cityQuery.trim() ? `in "${cityQuery.trim()}"` : ""}
             </h2>
-            <span className="text-xs font-bold text-slate-500">
-              {loadingProps ? "Searching..." : `${properties.length} rooms found`}
+            <span className="text-xs font-bold text-stone-500">
+              {loadingProps ? "Searching..." : `${properties.length} found`}
             </span>
           </div>
 
           {loadingProps ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-              Loading matching rooms...
+            <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-sm text-stone-500">
+              Checking available rooms...
             </div>
           ) : properties.length === 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center space-y-2">
-              <p className="text-sm font-bold text-slate-800">
-                No matching rooms found right now.
+            <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center space-y-2">
+              <p className="text-sm font-bold text-stone-800">
+                No rooms matched this filter yet.
               </p>
-              <p className="text-xs text-slate-600">
-                Try another city name or budget filter.
+              <p className="text-xs text-stone-600">
+                Try another city name or switch budget to All.
               </p>
             </div>
           ) : (
@@ -612,24 +643,24 @@ export default function HomePage() {
               {properties.map((prop) => (
                 <div
                   key={prop._id}
-                  className="rounded-2xl border border-slate-200 bg-white p-5 space-y-2 shadow-sm"
+                  className="rounded-2xl border border-stone-200 bg-white p-5 space-y-2 shadow-xs hover:border-teal-700/40 transition"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full">
+                    <span className="text-xs font-bold text-teal-900 bg-teal-50 border border-teal-200 px-2.5 py-0.5 rounded-full">
                       {prop.isVerified ? "Verified Room" : "Listed Room"}
                     </span>
                     {typeof prop.rent === "number" && (
-                      <span className="text-sm font-extrabold text-slate-900">
+                      <span className="text-sm font-extrabold text-stone-900">
                         ₹{prop.rent}/mo
                       </span>
                     )}
                   </div>
-                  <h3 className="text-base font-extrabold text-slate-900">
-                    {prop.title || "Verified Tenant Room"}
+                  <h3 className="text-base font-extrabold text-stone-900">
+                    {prop.title || "Tenant Room"}
                   </h3>
-                  <p className="text-xs text-slate-600">
+                  <p className="text-xs text-stone-600">
                     {[prop.locality, prop.city].filter(Boolean).join(", ") ||
-                      "Location details inside"}
+                      "Location shared on request"}
                   </p>
                 </div>
               ))}
@@ -639,47 +670,48 @@ export default function HomePage() {
       )}
 
       <section className="grid grid-cols-1 md:grid-cols-3 gap-5">
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3 shadow-xs">
-          <div className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-800 flex items-center justify-center">
+        <div className="rounded-3xl border border-stone-200 bg-white p-6 space-y-3 shadow-xs">
+          <div className="w-10 h-10 rounded-2xl bg-teal-50 text-teal-900 flex items-center justify-center">
             <Video className="w-5 h-5" />
           </div>
-          <h2 className="text-base font-extrabold text-slate-900">
-            Live Geotagged Video Tours
+          <h2 className="text-base font-extrabold text-stone-900">
+            Real Room Walkthroughs
           </h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Inspect actual room condition and surroundings before visiting or paying
-            any booking advance.
+          <p className="text-xs text-stone-600 leading-relaxed">
+            See room size, ventilation, and street approach before traveling or
+            paying any token.
           </p>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3 shadow-xs">
+        <div className="rounded-3xl border border-stone-200 bg-white p-6 space-y-3 shadow-xs">
           <div className="w-10 h-10 rounded-2xl bg-amber-50 text-amber-800 flex items-center justify-center">
             <FileCheck2 className="w-5 h-5" />
           </div>
-          <h2 className="text-base font-extrabold text-slate-900">
-            Saboot Vault &amp; Agreement Check
+          <h2 className="text-base font-extrabold text-stone-900">
+            Saboot Vault &amp; Lease Check
           </h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Store move-in evidence and check rental agreements for hidden or unfair
-            clauses.
+          <p className="text-xs text-stone-600 leading-relaxed">
+            Keep move-in photos on record and flag one-sided clauses before you
+            sign.
           </p>
           <Link
             href="/vault"
-            className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-800 hover:underline"
+            className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-900 hover:underline"
           >
             Open Saboot Vault <ArrowRight className="w-3.5 h-3.5" />
           </Link>
         </div>
 
-        <div className="rounded-3xl border border-slate-200 bg-white p-6 space-y-3 shadow-xs">
+        <div className="rounded-3xl border border-stone-200 bg-white p-6 space-y-3 shadow-xs">
           <div className="w-10 h-10 rounded-2xl bg-orange-50 text-orange-700 flex items-center justify-center">
             <UtensilsCrossed className="w-5 h-5" />
           </div>
-          <h2 className="text-base font-extrabold text-slate-900">
-            Browse Verified Tiffins
+          <h2 className="text-base font-extrabold text-stone-900">
+            Ghar Ka Tiffin Nearby
           </h2>
-          <p className="text-xs text-slate-600 leading-relaxed">
-            Explore verified home kitchens and 3-day trial options near your stay.
+          <p className="text-xs text-stone-600 leading-relaxed">
+            Pick local kitchens with 3-day trials so you taste the food before
+            paying monthly.
           </p>
           <Link
             href="/tiffin"
