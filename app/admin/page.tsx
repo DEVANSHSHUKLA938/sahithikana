@@ -9,6 +9,8 @@ interface AdminOverviewData {
   proofs: Record<string, unknown>[];
 }
 
+const ADMIN_KEY_STORAGE = "sahithikana_admin_key";
+
 export default function AdminControlPage() {
   const [data, setData] = useState<AdminOverviewData>({
     properties: [],
@@ -17,17 +19,34 @@ export default function AdminControlPage() {
   });
   const [loading, setLoading] = useState(true);
   const [authorized, setAuthorized] = useState(false);
+  const [adminKeyInput, setAdminKeyInput] = useState("");
+  const [activeAdminKey, setActiveAdminKey] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (overrideKey?: string) => {
     setLoading(true);
     setErrorMsg("");
+
+    const keyToUse =
+      typeof overrideKey === "string"
+        ? overrideKey.trim()
+        : (typeof window !== "undefined"
+            ? window.sessionStorage.getItem(ADMIN_KEY_STORAGE) || ""
+            : ""
+          ).trim();
+
     try {
+      const headers: Record<string, string> = {};
+      if (keyToUse) {
+        headers["x-admin-key"] = keyToUse;
+      }
+
       const res = await fetch("/api/admin", {
         cache: "no-store",
         credentials: "include",
+        headers,
       });
       const json = (await res.json().catch(() => ({}))) as {
         error?: string;
@@ -38,14 +57,22 @@ export default function AdminControlPage() {
 
       if (!res.ok) {
         setAuthorized(false);
+        setActiveAdminKey("");
+        if (typeof window !== "undefined" && keyToUse) {
+          window.sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+        }
         setErrorMsg(
           json.error ||
-            "Admin access required. Please unlock Admin role with PIN or valid admin session."
+            "Admin access required. Enter your ADMIN_API_KEY to unlock."
         );
         setData({ properties: [], tiffins: [], proofs: [] });
         return;
       }
 
+      if (typeof window !== "undefined" && keyToUse) {
+        window.sessionStorage.setItem(ADMIN_KEY_STORAGE, keyToUse);
+      }
+      setActiveAdminKey(keyToUse);
       setAuthorized(true);
       setData({
         properties: Array.isArray(json.properties) ? json.properties : [],
@@ -75,7 +102,34 @@ export default function AdminControlPage() {
     };
   }, [refresh]);
 
-  async function handleDelete(type: "property" | "tiffin", id: string, label: string) {
+  async function handleUnlockSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = adminKeyInput.trim();
+    if (!trimmed) {
+      setErrorMsg("Please enter your ADMIN_API_KEY.");
+      return;
+    }
+    setNotice("");
+    await refresh(trimmed);
+  }
+
+  function handleLockAdmin() {
+    if (typeof window !== "undefined") {
+      window.sessionStorage.removeItem(ADMIN_KEY_STORAGE);
+    }
+    setAdminKeyInput("");
+    setActiveAdminKey("");
+    setAuthorized(false);
+    setNotice("");
+    setErrorMsg("Admin session locked.");
+    setData({ properties: [], tiffins: [], proofs: [] });
+  }
+
+  async function handleDelete(
+    type: "property" | "tiffin",
+    id: string,
+    label: string
+  ) {
     if (!id) return;
     if (!window.confirm(`Delete ${type}: "${label}" permanently?`)) {
       return;
@@ -86,11 +140,17 @@ export default function AdminControlPage() {
     setBusyId(id);
 
     try {
+      const headers: Record<string, string> = {};
+      if (activeAdminKey) {
+        headers["x-admin-key"] = activeAdminKey;
+      }
+
       const res = await fetch(
         `/api/admin?type=${encodeURIComponent(type)}&id=${encodeURIComponent(id)}`,
         {
           method: "DELETE",
           credentials: "include",
+          headers,
         }
       );
 
@@ -102,7 +162,7 @@ export default function AdminControlPage() {
       }
 
       setNotice("Removed successfully.");
-      await refresh();
+      await refresh(activeAdminKey);
     } catch (err) {
       console.error("[AdminControlPage] Delete failed:", err);
       setErrorMsg("Network error while removing item.");
@@ -118,7 +178,7 @@ export default function AdminControlPage() {
           Verifying admin access and loading platform records...
         </div>
       ) : !authorized ? (
-        <section className="bg-white border-2 border-orange-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
+        <section className="bg-white border-2 border-orange-200 rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
           <span className="inline-block text-xs font-extrabold uppercase tracking-wider bg-orange-100 text-orange-800 px-3 py-1 rounded-full">
             Restricted Area
           </span>
@@ -127,9 +187,30 @@ export default function AdminControlPage() {
           </h1>
           <p className="text-sm text-slate-600 max-w-2xl">
             {errorMsg ||
-              "This control center is only available to authorized administrators. Tenant and Owner roles do not have access to platform moderation controls."}
+              "This control center is only available to authorized administrators. Enter your ADMIN_API_KEY below to unlock."}
           </p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
+
+          <form
+            onSubmit={handleUnlockSubmit}
+            className="flex flex-col sm:flex-row gap-3 max-w-lg pt-1"
+          >
+            <input
+              type="password"
+              value={adminKeyInput}
+              onChange={(e) => setAdminKeyInput(e.target.value)}
+              placeholder="Enter ADMIN_API_KEY"
+              autoComplete="off"
+              className="flex-1 rounded-xl border border-slate-300 focus:border-teal-800 focus:outline-none px-4 py-2.5 text-sm text-slate-900"
+            />
+            <button
+              type="submit"
+              className="rounded-xl bg-teal-900 hover:bg-teal-800 text-white text-xs font-extrabold px-5 py-2.5 cursor-pointer"
+            >
+              Unlock Admin
+            </button>
+          </form>
+
+          <div className="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
             <Link
               href="/"
               className="rounded-xl bg-orange-500 hover:bg-orange-600 text-white text-xs font-bold px-4 py-2.5"
@@ -154,28 +235,45 @@ export default function AdminControlPage() {
       ) : (
         <>
           <div className="bg-gradient-to-r from-slate-900 via-teal-900 to-emerald-900 text-white rounded-3xl p-6 sm:p-8 shadow-md">
-            <span className="inline-block text-xs font-extrabold uppercase tracking-wider bg-orange-600 px-3 py-1 rounded-full">
-              Founder & Admin Control Center
-            </span>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <span className="inline-block text-xs font-extrabold uppercase tracking-wider bg-orange-600 px-3 py-1 rounded-full">
+                Founder &amp; Admin Control Center
+              </span>
+              <button
+                type="button"
+                onClick={handleLockAdmin}
+                className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold px-3.5 py-1.5 cursor-pointer"
+              >
+                Lock Admin
+              </button>
+            </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-2">
               SahiThikana Platform Operations
             </h1>
             <p className="text-xs sm:text-sm text-teal-100 mt-1">
-              Monitor and moderate live-video rooms, home-tiffin partners, and Saboot Vault locks.
+              Monitor and moderate live-video rooms, home-tiffin partners, and Deposit Shield locks.
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-6">
               <div className="bg-white/10 rounded-2xl p-4">
                 <div className="text-xs text-teal-200">Listed Rooms</div>
-                <div className="text-2xl font-extrabold">{data.properties.length}</div>
+                <div className="text-2xl font-extrabold">
+                  {data.properties.length}
+                </div>
               </div>
               <div className="bg-white/10 rounded-2xl p-4">
                 <div className="text-xs text-teal-200">Tiffin Kitchens</div>
-                <div className="text-2xl font-extrabold">{data.tiffins.length}</div>
+                <div className="text-2xl font-extrabold">
+                  {data.tiffins.length}
+                </div>
               </div>
               <div className="bg-white/10 rounded-2xl p-4">
-                <div className="text-xs text-teal-200">Saboot Vault Locks</div>
-                <div className="text-2xl font-extrabold">{data.proofs.length}</div>
+                <div className="text-xs text-teal-200">
+                  Deposit Shield Locks
+                </div>
+                <div className="text-2xl font-extrabold">
+                  {data.proofs.length}
+                </div>
               </div>
             </div>
           </div>
@@ -215,7 +313,8 @@ export default function AdminControlPage() {
                       <div>
                         <div className="font-bold text-slate-900">{title}</div>
                         <div className="text-slate-600">
-                          {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner: {ownerName}
+                          {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner:{" "}
+                          {ownerName}
                         </div>
                       </div>
                       <button
@@ -237,13 +336,19 @@ export default function AdminControlPage() {
                 Listed Tiffin Services ({data.tiffins.length})
               </h2>
               {data.tiffins.length === 0 ? (
-                <p className="text-xs text-slate-500">No tiffin services available.</p>
+                <p className="text-xs text-slate-500">
+                  No tiffin services available.
+                </p>
               ) : (
                 data.tiffins.map((tf) => {
                   const id = String(tf._id ?? "");
-                  const kitchen = String(tf.kitchenName || tf.title || "Tiffin Kitchen");
+                  const kitchen = String(
+                    tf.kitchenName || tf.title || "Tiffin Kitchen"
+                  );
                   const city = String(tf.city ?? "");
-                  const monthly = Number(tf.pricePerMonth ?? tf.monthlyPrice ?? 0);
+                  const monthly = Number(
+                    tf.pricePerMonth ?? tf.monthlyPrice ?? 0
+                  );
                   const providerName = String(tf.providerName ?? "Provider");
 
                   return (
@@ -252,9 +357,12 @@ export default function AdminControlPage() {
                       className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
                     >
                       <div>
-                        <div className="font-bold text-slate-900">{kitchen}</div>
+                        <div className="font-bold text-slate-900">
+                          {kitchen}
+                        </div>
                         <div className="text-slate-600">
-                          {city} • ₹{monthly.toLocaleString("en-IN")}/mo • {providerName}
+                          {city} • ₹{monthly.toLocaleString("en-IN")}/mo •{" "}
+                          {providerName}
                         </div>
                       </div>
                       <button
