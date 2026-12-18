@@ -1,17 +1,19 @@
 import crypto from "crypto";
 import { NextResponse } from "next/server";
+import mongoose from "mongoose";
 import { connectDB } from "@/lib/mongodb";
 import { buildSafeRegex } from "@/lib/search";
+import { verifySessionToken as verifyAdminSessionToken } from "@/lib/sessionSecurity";
+import { getCurrentSessionUser, VerificationStatus } from "@/app/api/auth/route";
 import Property from "@/models/Property";
-import User from "@/models/User";
 
 type AllowedCreateRole = "owner" | "admin";
 
-interface VerifiedSession {
-  userId: string;
-  phone: string;
-  role: string;
-  exp: number;
+interface AuthorizedActor {
+  role: AllowedCreateRole;
+  userId?: string;
+  isVerifiedOwner: boolean;
+  verificationStatus?: VerificationStatus;
 }
 
 interface RateLimitEntry {
@@ -53,17 +55,6 @@ function checkCreateRateLimit(key: string): { allowed: boolean; retryAfterSec: n
   return { allowed: true, retryAfterSec: 0 };
 }
 
-function getSessionSecret(): string {
-  return (
-    (process.env.SESSION_SECRET || "").trim() ||
-    (process.env.ADMIN_SESSION_SECRET || "").trim() ||
-    (process.env.ADMIN_API_KEY || "").trim() ||
-    (process.env.CLOUDINARY_API_SECRET || "").trim() ||
-    (process.env.MONGODB_URI || "").trim() ||
-    "sahithikana_dev_secret"
-  );
-}
-
 function safeEquals(a: string, b: string): boolean {
   if (!a || !b) return false;
   const bufA = Buffer.from(a, "utf8");
@@ -89,49 +80,7 @@ function parseCookies(cookieHeader: string): Record<string, string> {
   return result;
 }
 
-function verifySessionToken(token: string, secret: string): VerifiedSession | null {
-  if (!token || !secret) return null;
-  const parts = token.split(".");
-  if (parts.length !== 2) return null;
-  const [payloadB64, sig] = parts;
-  if (!payloadB64 || !sig) return null;
-
-  const expectedSig = crypto
-    .createHmac("sha256", secret)
-    .update(payloadB64)
-    .digest("base64url");
-
-  if (!safeEquals(sig, expectedSig)) return null;
-
-  try {
-    const decoded = JSON.parse(
-      Buffer.from(payloadB64, "base64url").toString("utf8")
-    ) as Partial<VerifiedSession>;
-
-    if (typeof decoded.exp === "number" && Date.now() > decoded.exp) {
-      return null;
-    }
-    if (typeof decoded.userId !== "string" || typeof decoded.role !== "string") {
-      return null;
-    }
-
-    return {
-      userId: decoded.userId,
-      phone: typeof decoded.phone === "string" ? decoded.phone : "",
-      role: decoded.role.trim().toLowerCase(),
-      exp: typeof decoded.exp === "number" ? decoded.exp : 0,
-    };
-  } catch {
-    return null;
-  }
-}
-
-async function resolveAuthorizedActor(
-  req: Request
-): Promise<{ role: AllowedCreateRole; userId?: string; isVerifiedOwner?: boolean } | null> {
-  const cookieHeader = req.headers.get("cookie") || "";
-  const cookies = parseCookies(cookieHeader);
-
+async function resolveAuthorizedActor(req: Request): Promise<AuthorizedActor | null> {
   const adminSecret =
     (process.env.ADMIN_API_KEY || process.env.ADMIN_SESSION_SECRET || "").trim();
   const providedAdminKey = (req.headers.get("x-admin-key") || "").trim();
@@ -140,32 +89,34 @@ async function resolveAuthorizedActor(
     return { role: "admin", isVerifiedOwner: true };
   }
 
-  const sessionSecret = getSessionSecret();
-  const rawSession =
-    (req.headers.get("x-sahithikana-session") || "").trim() ||
-    (cookies["sahithikana_session"] || "").trim();
-
-  if (!rawSession || !sessionSecret) {
-    return null;
+  const sessionUser = await getCurrentSessionUser();
+  if (sessionUser && sessionUser.role === "owner") {
+    return {
+      role: "owner",
+      userId: sessionUser.userId,
+      isVerifiedOwner: sessionUser.verificationStatus === "verified",
+      verificationStatus: sessionUser.verificationStatus,
+    };
   }
 
-  const verified = verifySessionToken(rawSession, sessionSecret);
-  if (!verified || !verified.userId) {
-    return null;
-  }
+  try {
+    const cookieHeader = req.headers.get("cookie") || "";
+    const parsedCookies = parseCookies(cookieHeader);
+    const bearerHeader = req.headers.get("authorization") || "";
+    const bearerToken = bearerHeader.replace(/^Bearer\s+/i, "").trim();
+    const rawToken =
+      (req.headers.get("x-sahithikana-session") || "").trim() ||
+      (parsedCookies["sahithikana_session"] || "").trim() ||
+      bearerToken;
 
-  const dbUser = (await User.findById(verified.userId)
-    .select("role ownerStatus")
-    .lean()) as {
-    role?: string;
-    ownerStatus?: string;
-  } | null;
-
-  const dbRole = typeof dbUser?.role === "string" ? dbUser.role.trim().toLowerCase() : "";
-  if (dbRole === "owner" || dbRole === "admin") {
-    const isVerifiedOwner =
-      dbRole === "admin" || dbUser?.ownerStatus === "verified";
-    return { role: dbRole, userId: verified.userId, isVerifiedOwner };
+    if (rawToken) {
+      const adminSession = verifyAdminSessionToken(rawToken);
+      if (adminSession && adminSession.role === "admin") {
+        return { role: "admin", isVerifiedOwner: true };
+      }
+    }
+  } catch {
+    // Ignore non-admin session format errors
   }
 
   return null;
@@ -249,14 +200,15 @@ export async function POST(req: Request) {
     await connectDB();
 
     const actor = await resolveAuthorizedActor(req);
-    if (!actor) {
-      return NextResponse.json(
-        {
-          error:
-            "Unauthorized: Only verified Owner or Admin accounts can create property listings.",
-        },
-        { status: 403 }
-      );
+    if (!actor || !actor.isVerifiedOwner) {
+      const errorMessage =
+        actor?.role === "owner" && actor.verificationStatus === "rejected_broker"
+          ? "Unauthorized: This account was flagged during anti-broker review and cannot publish listings."
+          : actor?.role === "owner"
+          ? "Unauthorized: Your Owner account is awaiting Admin verification. Once approved, room publishing will unlock."
+          : "Unauthorized: Only verified Owner or Admin accounts can create property listings.";
+
+      return NextResponse.json({ error: errorMessage }, { status: 403 });
     }
 
     let rawBody: unknown;
@@ -363,6 +315,11 @@ export async function POST(req: Request) {
           }
         : undefined;
 
+    const validOwnerId =
+      actor.userId && mongoose.Types.ObjectId.isValid(actor.userId)
+        ? actor.userId
+        : undefined;
+
     const propertyDoc: Record<string, unknown> = {
       title,
       description: boundedText(body.description, 1500),
@@ -381,7 +338,7 @@ export async function POST(req: Request) {
       ownerName,
       ownerPhone,
       phone,
-      ...(actor.userId ? { ownerId: actor.userId } : {}),
+      ...(validOwnerId ? { ownerId: validOwnerId } : {}),
       videoUrl: boundedText(body.videoUrl, 600),
       videoPublicId: boundedText(body.videoPublicId, 240),
       ...(geoLocation ? { geoLocation } : {}),

@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import crypto from "crypto";
+import mongoose from "mongoose";
+import { connectDB } from "@/lib/mongodb";
+import User from "@/models/User";
 
 export type UserRole = "tenant" | "owner" | "tiffin";
 export type VerificationStatus =
@@ -9,6 +12,7 @@ export type VerificationStatus =
   | "rejected_broker";
 
 export interface SessionPayload {
+  userId?: string;
   name: string;
   phone: string;
   role: UserRole;
@@ -20,6 +24,21 @@ export interface SessionPayload {
   businessOrKitchenName?: string;
   serviceArea?: string;
   updatedAt: string;
+}
+
+interface LeanUserDoc {
+  _id: unknown;
+  name?: string;
+  phone?: string;
+  role?: string;
+  parentPhone?: string;
+  preferredLang?: string;
+  isVerified?: boolean;
+  nonBrokerDeclared?: boolean;
+  verificationStatus?: string;
+  verificationProof?: string;
+  businessOrKitchenName?: string;
+  serviceArea?: string;
 }
 
 const SESSION_COOKIE_NAME = "sahithikana_session";
@@ -53,6 +72,24 @@ function encodeSession(payload: SessionPayload): string {
   return `${encoded}.${sig}`;
 }
 
+function normalizeVerificationStatus(
+  rawStatus: unknown,
+  isVerifiedFlag?: boolean,
+  role?: UserRole
+): VerificationStatus {
+  if (
+    rawStatus === "verified" ||
+    rawStatus === "rejected_broker" ||
+    rawStatus === "pending_verification"
+  ) {
+    return rawStatus;
+  }
+  if (isVerifiedFlag === true || role === "tenant") {
+    return "verified";
+  }
+  return "pending_verification";
+}
+
 function decodeSession(token: string | undefined): SessionPayload | null {
   if (!token || !token.includes(".")) return null;
   const parts = token.split(".");
@@ -79,16 +116,17 @@ function decodeSession(token: string | undefined): SessionPayload | null {
       ? (parsed.role as UserRole)
       : "tenant";
 
-    const verificationStatus: VerificationStatus =
-      parsed.verificationStatus === "verified" ||
-      parsed.verificationStatus === "rejected_broker" ||
-      parsed.verificationStatus === "pending_verification"
-        ? parsed.verificationStatus
-        : role === "tenant"
-        ? "verified"
-        : "pending_verification";
+    const verificationStatus = normalizeVerificationStatus(
+      parsed.verificationStatus,
+      undefined,
+      role
+    );
 
     return {
+      userId:
+        typeof parsed.userId === "string" && parsed.userId.trim()
+          ? parsed.userId.trim()
+          : undefined,
       name:
         typeof parsed.name === "string" && parsed.name.trim()
           ? parsed.name.trim().slice(0, 80)
@@ -133,7 +171,65 @@ export async function getCurrentSessionUser(): Promise<SessionPayload | null> {
   try {
     const cookieStore = await cookies();
     const rawToken = cookieStore.get(SESSION_COOKIE_NAME)?.value;
-    return decodeSession(rawToken);
+    const decoded = decodeSession(rawToken);
+    if (!decoded) return null;
+
+    try {
+      await connectDB();
+
+      let dbUser: LeanUserDoc | null = null;
+      if (decoded.userId && mongoose.Types.ObjectId.isValid(decoded.userId)) {
+        dbUser = await User.findById(decoded.userId).lean<LeanUserDoc | null>();
+      }
+      if (!dbUser) {
+        dbUser = await User.findOne({ phone: decoded.phone }).lean<LeanUserDoc | null>();
+      }
+
+      if (dbUser) {
+        const dbStatus = normalizeVerificationStatus(
+          dbUser.verificationStatus,
+          dbUser.isVerified,
+          decoded.role
+        );
+
+        const effectiveStatus: VerificationStatus =
+          decoded.role === "tenant" ? "verified" : dbStatus;
+
+        return {
+          ...decoded,
+          userId: String(dbUser._id),
+          name:
+            typeof dbUser.name === "string" && dbUser.name.trim()
+              ? dbUser.name.trim()
+              : decoded.name,
+          verificationStatus: effectiveStatus,
+          nonBrokerDeclared:
+            decoded.role === "tenant"
+              ? true
+              : typeof dbUser.nonBrokerDeclared === "boolean"
+              ? dbUser.nonBrokerDeclared
+              : decoded.nonBrokerDeclared,
+          verificationProof:
+            typeof dbUser.verificationProof === "string" &&
+            dbUser.verificationProof.trim()
+              ? dbUser.verificationProof.trim()
+              : decoded.verificationProof,
+          businessOrKitchenName:
+            typeof dbUser.businessOrKitchenName === "string" &&
+            dbUser.businessOrKitchenName.trim()
+              ? dbUser.businessOrKitchenName.trim()
+              : decoded.businessOrKitchenName,
+          serviceArea:
+            typeof dbUser.serviceArea === "string" && dbUser.serviceArea.trim()
+              ? dbUser.serviceArea.trim()
+              : decoded.serviceArea,
+        };
+      }
+    } catch (dbErr) {
+      console.error("[getCurrentSessionUser] DB sync fallback:", dbErr);
+    }
+
+    return decoded;
   } catch {
     return null;
   }
@@ -205,6 +301,9 @@ export async function POST(req: NextRequest) {
     }
 
     const role = rawRole as UserRole;
+    await connectDB();
+
+    const existingDbUser = await User.findOne({ phone: rawPhone }).lean<LeanUserDoc | null>();
     const existingSession = await getCurrentSessionUser();
 
     let verificationStatus: VerificationStatus = "pending_verification";
@@ -244,12 +343,15 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (
+      const isRejectedInDb =
+        existingDbUser?.verificationStatus === "rejected_broker";
+      const isRejectedInSession =
         existingSession &&
         existingSession.phone === rawPhone &&
         existingSession.role === role &&
-        existingSession.verificationStatus === "rejected_broker"
-      ) {
+        existingSession.verificationStatus === "rejected_broker";
+
+      if (isRejectedInDb || isRejectedInSession) {
         return NextResponse.json(
           {
             error:
@@ -259,14 +361,30 @@ export async function POST(req: NextRequest) {
         );
       }
 
-      if (
-        existingSession &&
-        existingSession.phone === rawPhone &&
-        existingSession.role === role &&
-        existingSession.verificationStatus === "verified" &&
-        existingSession.businessOrKitchenName === businessOrKitchenName &&
-        existingSession.verificationProof === verificationProof
-      ) {
+      const dbStatus = existingDbUser
+        ? normalizeVerificationStatus(
+            existingDbUser.verificationStatus,
+            existingDbUser.isVerified,
+            role
+          )
+        : null;
+
+      const sameProofVerifiedInDb =
+        Boolean(existingDbUser) &&
+        existingDbUser?.role === role &&
+        dbStatus === "verified" &&
+        (existingDbUser?.businessOrKitchenName || "") === businessOrKitchenName &&
+        (existingDbUser?.verificationProof || "") === verificationProof;
+
+      const sameProofVerifiedInSession =
+        Boolean(existingSession) &&
+        existingSession?.phone === rawPhone &&
+        existingSession?.role === role &&
+        existingSession?.verificationStatus === "verified" &&
+        existingSession?.businessOrKitchenName === businessOrKitchenName &&
+        existingSession?.verificationProof === verificationProof;
+
+      if (sameProofVerifiedInDb || sameProofVerifiedInSession) {
         verificationStatus = "verified";
       } else {
         verificationStatus = "pending_verification";
@@ -275,7 +393,33 @@ export async function POST(req: NextRequest) {
 
     const preferredLang = VALID_LANGS.includes(rawLang) ? rawLang : "en";
 
+    const savedUser = await User.findOneAndUpdate(
+      { phone: rawPhone },
+      {
+        $set: {
+          name: rawName,
+          phone: rawPhone,
+          role,
+          parentPhone: rawParentPhone,
+          preferredLang,
+          nonBrokerDeclared: role === "tenant" ? true : nonBrokerDeclared,
+          verificationStatus,
+          isVerified: verificationStatus === "verified",
+          verificationProof: role === "tenant" ? "" : verificationProof,
+          businessOrKitchenName: role === "tenant" ? "" : businessOrKitchenName,
+          serviceArea: role === "tenant" ? "" : serviceArea,
+        },
+      },
+      {
+        upsert: true,
+        new: true,
+        runValidators: true,
+        setDefaultsOnInsert: true,
+      }
+    ).lean<{ _id: unknown } | null>();
+
     const sessionPayload: SessionPayload = {
+      userId: savedUser?._id ? String(savedUser._id) : undefined,
       name: rawName,
       phone: rawPhone,
       role,
