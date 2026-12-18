@@ -162,9 +162,16 @@ export async function GET(req: Request) {
     if (propertyType && propertyType !== "all") {
       query.propertyType = propertyType;
     }
-    if (Number.isFinite(maxRent) && maxRent > 0 && maxRent <= 1_000_000) {
-      query.rent = { $lte: maxRent };
-    }
+    const budget = boundedText(searchParams.get("budget"), 20);
+if (budget === "local") {
+  query.rent = { $lt: 6000 };
+} else if (budget === "plus") {
+  query.rent = { $gte: 6000, $lt: 12000 };
+} else if (budget === "select") {
+  query.rent = { $gte: 12000 };
+} else if (Number.isFinite(maxRent) && maxRent > 0 && maxRent <= 1_000_000) {
+  query.rent = { $lte: maxRent };
+}
 
     const properties = await Property.find(query)
       .sort({ isVerified: -1, createdAt: -1 })
