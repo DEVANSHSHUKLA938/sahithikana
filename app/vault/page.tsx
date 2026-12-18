@@ -17,7 +17,7 @@ interface VaultProof {
   lockedAt: string;
 }
 
-export default function SabootVaultPage() {
+export default function DepositShieldVaultPage() {
   const { t } = useLang();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -42,7 +42,7 @@ export default function SabootVaultPage() {
       const data = (await res.json()) as { proofs?: VaultProof[] };
       setProofs(Array.isArray(data.proofs) ? data.proofs : []);
     } catch (err) {
-      console.error("[SabootVaultPage] Failed to load proofs:", err);
+      console.error("[DepositShieldVaultPage] Failed to load proofs:", err);
       setProofs([]);
     } finally {
       setLoadingProofs(false);
@@ -124,7 +124,7 @@ export default function SabootVaultPage() {
         throw new Error(upData.error?.message || "Cloudinary video upload failed.");
       }
 
-      setStatus("3/3 — Locking timestamped proof in vault...");
+      setStatus("3/3 — Locking timestamped proof in Deposit Shield...");
       const saveRes = await fetch("/api/vault", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -140,7 +140,7 @@ export default function SabootVaultPage() {
       const saveData = (await saveRes.json()) as { error?: string };
 
       if (!saveRes.ok) {
-        throw new Error(saveData.error || "Failed to save vault proof.");
+        throw new Error(saveData.error || "Failed to save Deposit Shield proof.");
       }
 
       setStatus("✓ Proof locked successfully.");
@@ -150,7 +150,7 @@ export default function SabootVaultPage() {
       await loadProofs();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Failed to lock proof.";
-      console.error("[SabootVaultPage] Lock proof failed:", err);
+      console.error("[DepositShieldVaultPage] Lock proof failed:", err);
       setStatus("");
       setErrorMsg(message);
     } finally {
@@ -162,10 +162,15 @@ export default function SabootVaultPage() {
     <main className="max-w-4xl mx-auto px-4 py-6 space-y-6">
       <div className="bg-gradient-to-r from-sky-900 to-teal-800 text-white rounded-3xl p-6 sm:p-8 shadow-md">
         <span className="inline-block px-3 py-1 rounded-full bg-white/15 text-sky-200 text-xs font-bold mb-2">
-          {t.vaultBadge}
+          {t.vaultBadge || "Deposit Shield"}
         </span>
-        <h1 className="text-2xl sm:text-3xl font-extrabold">{t.vaultTitle}</h1>
-        <p className="text-xs sm:text-sm text-sky-100 mt-1.5 leading-relaxed">{t.vaultSub}</p>
+        <h1 className="text-2xl sm:text-3xl font-extrabold">
+          {t.vaultTitle || "Deposit Shield Evidence Vault"}
+        </h1>
+        <p className="text-xs sm:text-sm text-sky-100 mt-1.5 leading-relaxed">
+          {t.vaultSub ||
+            "Record timestamped move-in walkthroughs and notes before paying any deposit."}
+        </p>
       </div>
 
       <section className="bg-white border-2 border-slate-200 rounded-2xl p-6 shadow-xs">
@@ -254,46 +259,54 @@ export default function SabootVaultPage() {
         <h2 className="text-lg font-extrabold text-slate-900">
           {t.vaultRecordsTitle} ({loadingProofs ? "..." : proofs.length})
         </h2>
-        {proofs.map((p) => (
-          <div
-            key={p._id}
-            className="bg-white border-2 border-emerald-200 rounded-2xl p-5 shadow-xs space-y-1.5"
-          >
-            <div className="inline-block text-xs font-extrabold text-emerald-900 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
-              🔒 {new Date(p.lockedAt).toLocaleString("en-IN")}
-            </div>
-            <div className="font-extrabold text-slate-900 text-base pt-1">
-              {p.propertyTitle}
-            </div>
-            <div className="text-xs font-semibold text-slate-600">{p.tenantName}</div>
-            {p.notes && (
-              <div className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg">
-                {p.notes}
-              </div>
-            )}
-            <div className="pt-2 flex flex-wrap gap-2.5">
-              <a
-                href={p.videoUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-xl"
-              >
-                {t.vaultWatchBtn}
-              </a>
-              <a
-                href={buildWhatsAppLink(
-                  undefined,
-                  `SahiThikana Move-In Evidence Locked: ${p.propertyTitle} | ${p.videoUrl}`
-                )}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl"
-              >
-                {t.vaultShareBtn}
-              </a>
-            </div>
+        {!loadingProofs && proofs.length === 0 ? (
+          <div className="bg-white border border-slate-200 rounded-2xl p-6 text-xs text-slate-600">
+            No move-in proofs locked yet. Upload a walkthrough video above to start your Deposit Shield record.
           </div>
-        ))}
+        ) : (
+          proofs.map((p) => (
+            <div
+              key={p._id}
+              className="bg-white border-2 border-emerald-200 rounded-2xl p-5 shadow-xs space-y-1.5"
+            >
+              <div className="inline-block text-xs font-extrabold text-emerald-900 bg-emerald-50 px-2.5 py-1 rounded-lg border border-emerald-200">
+                🔒 {new Date(p.lockedAt).toLocaleString("en-IN")}
+              </div>
+              <div className="font-extrabold text-slate-900 text-base pt-1">
+                {p.propertyTitle}
+              </div>
+              <div className="text-xs font-semibold text-slate-600">
+                {p.tenantName}
+              </div>
+              {p.notes && (
+                <div className="text-xs text-slate-700 bg-slate-50 p-2.5 rounded-lg">
+                  {p.notes}
+                </div>
+              )}
+              <div className="pt-2 flex flex-wrap gap-2.5">
+                <a
+                  href={p.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold bg-teal-700 hover:bg-teal-800 text-white px-4 py-2 rounded-xl"
+                >
+                  {t.vaultWatchBtn}
+                </a>
+                <a
+                  href={buildWhatsAppLink(
+                    undefined,
+                    `SahiThikana Deposit Shield Locked: ${p.propertyTitle} | ${p.videoUrl}`
+                  )}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-xs font-bold bg-emerald-700 hover:bg-emerald-800 text-white px-4 py-2 rounded-xl"
+                >
+                  {t.vaultShareBtn}
+                </a>
+              </div>
+            </div>
+          ))
+        )}
       </section>
     </main>
   );
