@@ -918,15 +918,20 @@ export default function HomePage() {
     };
   }, []);
 
-  async function runPropertySearch(e?: React.FormEvent) {
+  async function runPropertySearch(
+    e?: React.FormEvent,
+    overrides?: { budget?: BudgetTier }
+  ) {
     if (e) e.preventDefault();
     setLoadingProps(true);
     setHasSearched(true);
 
+    const activeBudget = overrides?.budget ?? budgetTier;
+
     try {
       const params = new URLSearchParams();
       if (cityQuery.trim()) params.set("city", cityQuery.trim());
-      if (budgetTier !== "all") params.set("budget", budgetTier);
+      if (activeBudget !== "all") params.set("budget", activeBudget);
       if (boostedOnly) params.set("boosted", "true");
       params.set("sort", sortOrder);
       params.set("limit", "20");
@@ -1369,7 +1374,10 @@ export default function HomePage() {
                 <button
                   key={tier.id}
                   type="button"
-                  onClick={() => setBudgetTier(tier.id)}
+                  onClick={() => {
+                    setBudgetTier(tier.id);
+                    void runPropertySearch(undefined, { budget: tier.id });
+                  }}
                   className={`rounded-full px-3 py-1 font-bold transition cursor-pointer ${
                     budgetTier === tier.id
                       ? "bg-teal-900 text-white"
