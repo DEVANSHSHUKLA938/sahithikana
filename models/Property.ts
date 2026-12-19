@@ -18,6 +18,8 @@ export interface IProperty {
   phone?: string;
   videoUrl?: string;
   videoPublicId?: string;
+  videoCaptureMode?: "live_camera" | "gallery";
+  videoHash?: string;
   geoLocation?: {
     lat: number;
     lng: number;
@@ -51,6 +53,8 @@ const PropertySchema = new Schema<IProperty>(
     phone: { type: String, trim: true, default: "" },
     videoUrl: { type: String, trim: true, default: "" },
     videoPublicId: { type: String, trim: true, default: "" },
+    videoCaptureMode: { type: String, enum: ["live_camera", "gallery"], default: "gallery" },
+    videoHash: { type: String, trim: true, default: "" },
     geoLocation: {
       type: {
         lat: { type: Number, required: true },
@@ -75,6 +79,7 @@ PropertySchema.index({ createdAt: -1 });
 PropertySchema.index({ city: 1, rent: 1 });
 PropertySchema.index({ title: 1, city: 1 });
 PropertySchema.index({ ownerPhone: 1 });
+PropertySchema.index({ videoHash: 1 }, { sparse: true });
 
 const Property: Model<IProperty> =
   mongoose.models.Property || mongoose.model<IProperty>("Property", PropertySchema);

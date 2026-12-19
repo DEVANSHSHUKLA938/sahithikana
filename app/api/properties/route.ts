@@ -334,6 +334,32 @@ export async function POST(req: Request) {
           }
         : undefined;
 
+    const rawCaptureMode = boundedText(body.videoCaptureMode, 20);
+    const videoCaptureMode: "live_camera" | "gallery" =
+      rawCaptureMode === "live_camera" ? "live_camera" : "gallery";
+
+    if ((rawCaptureMode === "live_camera" || rawCaptureMode === "gallery") && !geoLocation) {
+      return NextResponse.json(
+        { error: "GPS location lock is required before publishing a room listing." },
+        { status: 400 }
+      );
+    }
+
+    const rawVideoHash = boundedText(body.videoHash, 128).toLowerCase();
+    const videoHash = /^[a-f0-9]{64}$/.test(rawVideoHash) ? rawVideoHash : "";
+    if (videoHash) {
+      const duplicateVideo = await Property.findOne({ videoHash }).select("_id").lean();
+      if (duplicateVideo) {
+        return NextResponse.json(
+          {
+            error:
+              "Anti-Broker Guard: This exact room video has already been used on another listing. Please record a fresh live walkthrough.",
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     const validOwnerId =
       actor.userId && mongoose.Types.ObjectId.isValid(actor.userId)
         ? actor.userId
@@ -360,11 +386,16 @@ export async function POST(req: Request) {
       ...(validOwnerId ? { ownerId: validOwnerId } : {}),
       videoUrl: boundedText(body.videoUrl, 600),
       videoPublicId: boundedText(body.videoPublicId, 240),
+      videoCaptureMode,
+      ...(videoHash ? { videoHash } : {}),
       ...(geoLocation ? { geoLocation } : {}),
       amenities,
       genderPreference: boundedText(body.genderPreference, 20) || "any",
       furnishing: boundedText(body.furnishing, 30) || "unfurnished",
-      isVerified: Boolean(actor.isVerifiedOwner),
+      isVerified:
+        rawCaptureMode === "gallery"
+          ? false
+          : Boolean(actor.isVerifiedOwner),
       isBoosted: false,
     };
 

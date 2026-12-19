@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { validateVideoFile } from "@/lib/videoValidation";
@@ -123,7 +123,185 @@ export default function OwnerListPage() {
   const [amenitiesText, setAmenitiesText] = useState("");
   const [description, setDescription] = useState("");
   const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoCaptureMode, setVideoCaptureMode] = useState<"live_camera" | "gallery">("live_camera");
   const [geoLocation, setGeoLocation] = useState<{ lat: number; lng: number } | null>(null);
+  const [cameraOpen, setCameraOpen] = useState(false);
+  const [isRecording, setIsRecording] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string | null>(null);
+  const liveVideoRef = useRef<HTMLVideoElement | null>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const recordedChunksRef = useRef<Blob[]>([]);
+  const recordTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (cameraOpen && liveVideoRef.current && mediaStreamRef.current) {
+      liveVideoRef.current.srcObject = mediaStreamRef.current;
+      void liveVideoRef.current.play().catch(() => {});
+    }
+  }, [cameraOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (recordTimerRef.current !== null) {
+        window.clearInterval(recordTimerRef.current);
+      }
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (recordedPreviewUrl) {
+        URL.revokeObjectURL(recordedPreviewUrl);
+      }
+    };
+  }, [recordedPreviewUrl]);
+
+  async function computeFileSha256(file: File): Promise<string> {
+    try {
+      if (typeof window === "undefined" || !window.crypto?.subtle) return "";
+      const buf = await file.arrayBuffer();
+      const digest = await window.crypto.subtle.digest("SHA-256", buf);
+      return Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+    } catch {
+      return "";
+    }
+  }
+
+  function closeLiveCamera() {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      try {
+        mediaRecorderRef.current.stop();
+      } catch {}
+    }
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+      mediaStreamRef.current = null;
+    }
+    setIsRecording(false);
+    setCameraOpen(false);
+  }
+
+  async function openLiveGeoCamera() {
+    setIsError(false);
+    setCanRetry(false);
+    if (
+      typeof navigator === "undefined" ||
+      !navigator.mediaDevices?.getUserMedia ||
+      typeof MediaRecorder === "undefined"
+    ) {
+      setVideoCaptureMode("gallery");
+      setIsError(true);
+      setStatus("In-app live camera is not supported on this browser. Please lock GPS and use the Gallery Fallback below.");
+      return;
+    }
+    if (!geoLocation) {
+      captureGps();
+    }
+    try {
+      let stream: MediaStream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: { ideal: "environment" } },
+          audio: true,
+        });
+      } catch {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: true,
+          audio: false,
+        });
+      }
+      mediaStreamRef.current = stream;
+      setRecordingSeconds(0);
+      setCameraOpen(true);
+      setStatus("Live Geo-Camera ready. Tap Start Recording and walk through the room.");
+    } catch (err) {
+      console.error("[OwnerListPage] Camera permission error:", err);
+      setIsError(true);
+      setStatus("Camera permission denied or unavailable. Allow camera access or use Gallery Fallback with GPS lock.");
+    }
+  }
+
+  function stopLiveRecording() {
+    if (recordTimerRef.current !== null) {
+      window.clearInterval(recordTimerRef.current);
+      recordTimerRef.current = null;
+    }
+    if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+      mediaRecorderRef.current.stop();
+    }
+    setIsRecording(false);
+  }
+
+  function startLiveRecording() {
+    const stream = mediaStreamRef.current;
+    if (!stream) return;
+    if (!geoLocation) {
+      captureGps();
+    }
+    recordedChunksRef.current = [];
+    const preferredTypes = [
+      "video/webm;codecs=vp8,opus",
+      "video/webm",
+      "video/mp4",
+    ];
+    const supportedType =
+      typeof MediaRecorder.isTypeSupported === "function"
+        ? preferredTypes.find((type) => MediaRecorder.isTypeSupported(type)) || ""
+        : "";
+    const recorder = supportedType
+      ? new MediaRecorder(stream, { mimeType: supportedType })
+      : new MediaRecorder(stream);
+    recorder.ondataavailable = (ev) => {
+      if (ev.data && ev.data.size > 0) {
+        recordedChunksRef.current.push(ev.data);
+      }
+    };
+    recorder.onstop = () => {
+      const rawType = recorder.mimeType || supportedType || "video/webm";
+      const cleanType = rawType.split(";")[0] || "video/webm";
+      const ext = cleanType.includes("mp4") ? "mp4" : "webm";
+      const blob = new Blob(recordedChunksRef.current, { type: cleanType });
+      const recordedFile = new File(
+        [blob],
+        `sahithikana-live-${Date.now()}.${ext}`,
+        { type: cleanType }
+      );
+      setVideoFile(recordedFile);
+      setVideoCaptureMode("live_camera");
+      setRecordedPreviewUrl(URL.createObjectURL(blob));
+      if (mediaStreamRef.current) {
+        mediaStreamRef.current.getTracks().forEach((track) => track.stop());
+        mediaStreamRef.current = null;
+      }
+      setCameraOpen(false);
+      setIsError(false);
+      setStatus("Live Geo-Tagged walkthrough recorded! Verify GPS lock and submit.");
+    };
+    mediaRecorderRef.current = recorder;
+    recorder.start(500);
+    setIsRecording(true);
+    setRecordingSeconds(0);
+    recordTimerRef.current = window.setInterval(() => {
+      setRecordingSeconds((prev) => {
+        if (prev + 1 >= 60) {
+          stopLiveRecording();
+          return 60;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+  }
 
   const [uploadProgress, setUploadProgress] = useState<number>(0);
   const [status, setStatus] = useState("");
@@ -239,7 +417,14 @@ export default function OwnerListPage() {
     if (!vCheck.ok) {
       setIsError(true);
       setCanRetry(false);
-      setStatus(vCheck.error || "Please select a valid video file (up to 100 MB).");
+      setStatus(vCheck.error || "Please record or select a valid video file (up to 100 MB).");
+      return;
+    }
+
+    if (!geoLocation) {
+      setIsError(true);
+      setCanRetry(false);
+      setStatus("GPS location lock is required before publishing. Tap Capture GPS first.");
       return;
     }
 
@@ -249,7 +434,8 @@ export default function OwnerListPage() {
     setUploadProgress(0);
 
     try {
-      setStatus("Step 1/3: Preparing secure upload signature...");
+      setStatus("Step 1/3: Generating video fingerprint & upload signature...");
+      const videoHash = await computeFileSha256(videoFile as File);
       const signRes = await fetch("/api/upload/sign", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -312,6 +498,8 @@ export default function OwnerListPage() {
           tiffinMonthlyCost: tiffinAvailable ? Number(tiffinMonthlyCost || 0) : 0,
           videoUrl: uploadData.secure_url,
           videoPublicId: uploadData.public_id || "",
+          videoCaptureMode,
+          ...(videoHash ? { videoHash } : {}),
           geoLocation: geoLocation
             ? { ...geoLocation, capturedAt: new Date().toISOString() }
             : undefined,
@@ -591,35 +779,131 @@ export default function OwnerListPage() {
 
         <section className="bg-white border-2 border-teal-300 rounded-2xl p-6 shadow-xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-            <h2 className="text-base font-extrabold text-teal-900">
-              {readLabel(t, "ownerSec4", "4. Video Walkthrough & Location")}
-            </h2>
+            <div>
+              <h2 className="text-base font-extrabold text-teal-900">
+                {readLabel(t, "ownerSec4", "4. Live Geo-Tagged Video & Location")}
+              </h2>
+              <p className="text-[11px] font-medium text-slate-600 mt-0.5">
+                Live camera recording locks GPS automatically and earns the Live Geo-Verified badge.
+              </p>
+            </div>
             <button
               type="button"
               onClick={captureGps}
-              className="text-xs font-bold bg-teal-50 hover:bg-teal-100 text-teal-900 border-2 border-teal-300 px-3.5 py-2 rounded-xl cursor-pointer"
+              className={`text-xs font-bold border-2 px-3.5 py-2 rounded-xl cursor-pointer ${
+                geoLocation
+                  ? "bg-emerald-50 text-emerald-900 border-emerald-400"
+                  : "bg-teal-50 hover:bg-teal-100 text-teal-900 border-teal-300"
+              }`}
             >
               {geoLocation
-                ? readLabel(t, "gpsLocked", "GPS Locked")
+                ? `GPS Locked (${geoLocation.lat.toFixed(4)}, ${geoLocation.lng.toFixed(4)})`
                 : readLabel(t, "gpsBtn", "Capture GPS")}
             </button>
           </div>
 
-          <div className="bg-slate-50 border-2 border-dashed border-teal-400 rounded-2xl p-5">
-            <label className="block text-xs font-bold text-slate-800 mb-1.5">
-              {readLabel(t, "roomVideoLabel", "Room Video (Max 100 MB)")}
-            </label>
+          <div className="rounded-2xl border-2 border-emerald-300 bg-emerald-50/60 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="inline-block text-[11px] font-extrabold uppercase tracking-wide bg-emerald-700 text-white px-2.5 py-0.5 rounded-full">
+                  Tier 1 • Recommended
+                </span>
+                <h3 className="text-sm font-extrabold text-slate-900 mt-1">
+                  Record Live Geo-Tagged Walkthrough
+                </h3>
+              </div>
+              {!cameraOpen && (
+                <button
+                  type="button"
+                  onClick={() => void openLiveGeoCamera()}
+                  className="rounded-xl bg-teal-900 hover:bg-teal-800 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                >
+                  {videoFile && videoCaptureMode === "live_camera" ? "Retake Live Video" : "Open Live Camera"}
+                </button>
+              )}
+            </div>
+
+            {cameraOpen && (
+              <div className="space-y-3">
+                <div className="relative overflow-hidden rounded-xl border border-slate-300 bg-black">
+                  <video
+                    ref={liveVideoRef}
+                    muted
+                    playsInline
+                    className="max-h-72 w-full object-cover"
+                  />
+                  <div className="absolute top-2 left-2 rounded-full bg-black/75 px-3 py-1 text-[11px] font-bold text-white">
+                    {isRecording ? `REC • ${recordingSeconds}s / 60s` : "LIVE PREVIEW"}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {!isRecording ? (
+                    <button
+                      type="button"
+                      onClick={startLiveRecording}
+                      className="rounded-xl bg-red-600 hover:bg-red-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      Start Recording
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={stopLiveRecording}
+                      className="rounded-xl bg-amber-600 hover:bg-amber-700 px-4 py-2 text-xs font-bold text-white cursor-pointer"
+                    >
+                      Stop &amp; Save Video
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={closeLiveCamera}
+                    className="rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {recordedPreviewUrl && videoCaptureMode === "live_camera" && !cameraOpen && (
+              <div className="space-y-1.5">
+                <p className="text-xs font-bold text-emerald-900">
+                  Live Camera Clip Ready ({videoFile ? `${(videoFile.size / (1024 * 1024)).toFixed(1)} MB` : "Saved"})
+                </p>
+                <video
+                  src={recordedPreviewUrl}
+                  controls
+                  className="max-h-56 w-full rounded-xl border border-emerald-200 bg-black"
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-4 space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="block text-xs font-bold text-slate-800">
+                {readLabel(t, "roomVideoLabel", "Tier 2 • Gallery Fallback (Requires GPS Lock & Admin Review)")}
+              </label>
+              {videoFile && videoCaptureMode === "gallery" && (
+                <span className="text-[11px] font-bold text-amber-800 bg-amber-100 px-2 py-0.5 rounded-full">
+                  Gallery File Selected
+                </span>
+              )}
+            </div>
             <input
-              required
               type="file"
               accept="video/*"
-              capture="environment"
               onChange={(e) => {
-                setVideoFile(e.target.files?.[0] || null);
+                const picked = e.target.files?.[0] || null;
+                setVideoFile(picked);
+                if (picked) {
+                  setVideoCaptureMode("gallery");
+                  setRecordedPreviewUrl(null);
+                }
                 setIsError(false);
                 setCanRetry(false);
               }}
-              className="block w-full text-sm text-slate-900 font-medium file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-teal-700 file:text-white cursor-pointer"
+              className="block w-full text-sm text-slate-900 font-medium file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-700 file:text-white cursor-pointer"
             />
           </div>
 
