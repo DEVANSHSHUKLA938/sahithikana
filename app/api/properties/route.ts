@@ -157,8 +157,9 @@ export async function GET(req: Request) {
 
     const query: Record<string, unknown> = {};
     if (city) {
-      query.city = buildSafeRegex(city);
-    }
+  const locationRegex = buildSafeRegex(city);
+  query.$or = [{ city: locationRegex }, { locality: locationRegex }];
+}
     if (propertyType && propertyType !== "all") {
       query.propertyType = propertyType;
     }
