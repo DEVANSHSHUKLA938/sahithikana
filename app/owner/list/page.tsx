@@ -207,9 +207,7 @@ export default function OwnerListPage() {
       setStatus("In-app live camera is not supported on this browser. Please lock GPS and use the Gallery Fallback below.");
       return;
     }
-    if (!geoLocation) {
-      captureGps();
-    }
+    captureGps();
     try {
       let stream: MediaStream;
       try {
@@ -249,9 +247,7 @@ export default function OwnerListPage() {
   function startLiveRecording() {
     const stream = mediaStreamRef.current;
     if (!stream) return;
-    if (!geoLocation) {
-      captureGps();
-    }
+    captureGps();
     recordedChunksRef.current = [];
     const preferredTypes = [
       "video/webm;codecs=vp8,opus",
@@ -800,8 +796,8 @@ export default function OwnerListPage() {
               }`}
             >
               {geoLocation
-                ? `GPS Locked (${geoLocation.lat.toFixed(4)}, ${geoLocation.lng.toFixed(4)})`
-                : readLabel(t, "gpsBtn", "Capture GPS")}
+                ? `GPS Locked (${geoLocation.lat.toFixed(4)}, ${geoLocation.lng.toFixed(4)}) • Tap to Refresh`
+                : "Auto-locks with Live Camera • Tap to Lock Manually"}
             </button>
           </div>
 
