@@ -240,6 +240,62 @@ export default function AdminControlPage() {
     }
   }
 
+  async function handleToggleSpotlight(
+    id: string,
+    title: string,
+    nextBoosted: boolean
+  ) {
+    if (!id) return;
+    setBusyId(id);
+    setErrorMsg("");
+    setNotice("");
+    try {
+      const key = (
+        typeof window !== "undefined"
+          ? window.sessionStorage.getItem(ADMIN_KEY_STORAGE) || ""
+          : ""
+      ).trim();
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (key) {
+        headers["x-admin-key"] = key;
+      }
+
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          propertyId: id,
+          isBoosted: nextBoosted,
+        }),
+      });
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setErrorMsg(
+          payload.error || `Could not update spotlight (${res.status}).`
+        );
+        return;
+      }
+
+      setNotice(
+        `${title} spotlight ${nextBoosted ? "enabled" : "disabled"}.`
+      );
+      await refresh(key);
+    } catch (err) {
+      console.error("[AdminControlPage] Spotlight update failed:", err);
+      setErrorMsg("Network error while updating spotlight.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleDelete(
     type: "property" | "tiffin",
     id: string,
@@ -567,6 +623,7 @@ export default function AdminControlPage() {
                   const city = String(p.city ?? "");
                   const rent = Number(p.rent ?? 0);
                   const ownerName = String(p.ownerName ?? "Owner");
+                  const isBoosted = Boolean(p.isBoosted);
 
                   return (
                     <div
@@ -574,20 +631,43 @@ export default function AdminControlPage() {
                       className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
                     >
                       <div>
-                        <div className="font-bold text-slate-900">{title}</div>
+                        <div className="font-bold text-slate-900">
+                          {title}{" "}
+                          {isBoosted ? (
+                            <span className="ml-1 inline-block bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                              Spotlight
+                            </span>
+                          ) : null}
+                        </div>
                         <div className="text-slate-600">
                           {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner:{" "}
                           {ownerName}
                         </div>
                       </div>
-                      <button
-                        type="button"
-                        disabled={!id || busyId === id}
-                        onClick={() => void handleDelete("property", id, title)}
-                        className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
-                      >
-                        {busyId === id ? "Removing..." : "Remove"}
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!id || busyId === id}
+                          onClick={() =>
+                            void handleToggleSpotlight(id, title, !isBoosted)
+                          }
+                          className={
+                            isBoosted
+                              ? "bg-amber-100 hover:bg-amber-200 disabled:opacity-50 text-amber-900 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                              : "bg-slate-100 hover:bg-slate-200 disabled:opacity-50 text-slate-800 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                          }
+                        >
+                          {isBoosted ? "Spotlight: ON" : "Spotlight: OFF"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={!id || busyId === id}
+                          onClick={() => void handleDelete("property", id, title)}
+                          className="bg-red-50 hover:bg-red-100 disabled:opacity-50 text-red-700 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                        >
+                          {busyId === id ? "Removing..." : "Remove"}
+                        </button>
+                      </div>
                     </div>
                   );
                 })

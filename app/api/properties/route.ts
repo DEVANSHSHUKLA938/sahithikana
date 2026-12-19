@@ -163,6 +163,11 @@ export async function GET(req: Request) {
     if (propertyType && propertyType !== "all") {
       query.propertyType = propertyType;
     }
+    const boosted = searchParams.get("boosted") === "true";
+    const sort = boundedText(searchParams.get("sort"), 20);
+    if (boosted) {
+      query.isBoosted = true;
+    }
     const budget = boundedText(searchParams.get("budget"), 20);
 if (budget === "local") {
   query.rent = { $lt: 6000 };
@@ -174,8 +179,13 @@ if (budget === "local") {
   query.rent = { $lte: maxRent };
 }
 
+    const sortSpec: Record<string, 1 | -1> =
+      sort === "rent_asc"
+        ? { rent: 1, isBoosted: -1, isVerified: -1, createdAt: -1 }
+        : { isBoosted: -1, isVerified: -1, createdAt: -1 };
+
     const properties = await Property.find(query)
-      .sort({ isVerified: -1, createdAt: -1 })
+      .sort(sortSpec)
       .limit(limit)
       .lean();
 

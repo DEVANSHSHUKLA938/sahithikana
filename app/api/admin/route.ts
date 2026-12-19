@@ -157,6 +157,38 @@ export async function PATCH(req: Request) {
       );
     }
 
+    if (typeof body.propertyId === "string" && body.propertyId.trim()) {
+      const propertyId = body.propertyId.trim();
+      if (!/^[a-fA-F0-9]{24}$/.test(propertyId)) {
+        return NextResponse.json(
+          { error: "Valid propertyId is required." },
+          { status: 400 }
+        );
+      }
+      if (typeof body.isBoosted !== "boolean") {
+        return NextResponse.json(
+          { error: "isBoosted boolean is required." },
+          { status: 400 }
+        );
+      }
+      await connectDB();
+      const updatedProperty = await Property.findByIdAndUpdate(
+        propertyId,
+        { $set: { isBoosted: body.isBoosted } },
+        { new: true }
+      ).lean();
+      if (!updatedProperty) {
+        return NextResponse.json(
+          { error: "Property not found." },
+          { status: 404 }
+        );
+      }
+      return NextResponse.json({
+        ok: true,
+        property: updatedProperty,
+      });
+    }
+
     const userId =
       typeof body.userId === "string"
         ? body.userId.trim()

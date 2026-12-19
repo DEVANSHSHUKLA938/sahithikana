@@ -22,6 +22,7 @@ export interface IProperty {
   genderPreference?: string;
   furnishing?: string;
   isVerified?: boolean;
+  isBoosted?: boolean;
   createdAt?: Date;
   updatedAt?: Date;
 }
@@ -49,6 +50,7 @@ const PropertySchema = new Schema<IProperty>(
     genderPreference: { type: String, trim: true, default: "any" },
     furnishing: { type: String, trim: true, default: "unfurnished" },
     isVerified: { type: Boolean, default: false },
+    isBoosted: { type: Boolean, default: false },
   },
   {
     timestamps: true,
