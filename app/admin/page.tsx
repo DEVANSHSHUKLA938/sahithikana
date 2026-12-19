@@ -692,7 +692,16 @@ export default function AdminControlPage() {
                     >
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
-                          <span>{title}</span>
+                          {id ? (
+                            <Link
+                              href={`/property/${id}`}
+                              className="underline decoration-slate-300 hover:text-teal-800"
+                            >
+                              {title}
+                            </Link>
+                          ) : (
+                            <span>{title}</span>
+                          )}
                           {videoCaptureMode === "live_camera" ? (
                             <span className="inline-block bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
                               Live Geo-Camera
@@ -718,8 +727,20 @@ export default function AdminControlPage() {
                           ) : null}
                         </div>
                         <div className="text-slate-600">
-                          {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner:{" "}
+                          {[String(p.locality ?? "").trim(), city].filter(Boolean).join(", ")} • ₹{rent.toLocaleString("en-IN")}/mo • Owner:{" "}
                           {ownerName}
+                          {p.geoLocation && typeof p.geoLocation === "object" ? " • GPS Locked" : ""}
+                          {id ? (
+                            <>
+                              {" "}•{" "}
+                              <Link
+                                href={`/property/${id}`}
+                                className="font-bold text-slate-900 underline hover:text-teal-800"
+                              >
+                                Inspect Full Details
+                              </Link>
+                            </>
+                          ) : null}
                           {videoUrl ? (
                             <>
                               {" "}•{" "}
