@@ -990,82 +990,96 @@ export default function HomePage() {
   // 1. Guest Entry: Clean 3-Role Sign-In / Sign-Up Before Workspace
   if (!isLoggedIn) {
     return (
-      <main className="max-w-5xl mx-auto px-4 py-8 sm:py-14 space-y-6">
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-stone-950 via-teal-950 to-emerald-950 text-stone-50 p-6 sm:p-10 shadow-xl border border-white/10 space-y-7">
-          <div className="space-y-3 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold bg-white/10 border border-white/15 px-3.5 py-1.5 rounded-full text-emerald-200">
+      <main className="max-w-6xl mx-auto px-4 py-6 sm:py-12 space-y-6">
+        <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-teal-950 to-emerald-950 text-white p-6 sm:p-11 shadow-2xl border border-white/10 space-y-8">
+          <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+          <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-amber-400/10 blur-3xl" />
+
+          <div className="relative space-y-3.5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-extrabold bg-emerald-400/15 border border-emerald-300/25 px-3.5 py-1.5 rounded-full text-emerald-200">
               <ShieldCheck className="w-4 h-4 text-emerald-300" />
               {copy.guestBadge}
             </div>
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.08]">
               {copy.guestTitle}
             </h1>
-            <p className="text-xs sm:text-base text-stone-300 leading-relaxed">
+            <p className="text-xs sm:text-base text-slate-300 leading-relaxed">
               {copy.guestDesc}
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+          <div className="relative grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Link
               href="/login?role=tenant"
-              className="group rounded-2xl bg-white text-stone-900 hover:-translate-y-0.5 hover:shadow-lg p-4 sm:p-5 transition-all space-y-2"
+              className="group rounded-2xl bg-white text-slate-900 hover:-translate-y-1 hover:shadow-2xl p-5 transition-all space-y-2.5 ring-1 ring-white/20"
             >
               <div className="flex items-center justify-between">
-                <span className="text-sm font-extrabold">{copy.tenant}</span>
-                <UserCheck className="w-4 h-4 text-teal-700" />
+                <span className="text-base font-extrabold">{copy.tenant}</span>
+                <span className="w-9 h-9 rounded-xl bg-teal-50 text-teal-800 flex items-center justify-center group-hover:bg-teal-900 group-hover:text-white transition">
+                  <UserCheck className="w-4 h-4" />
+                </span>
               </div>
-              <p className="text-xs text-stone-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-relaxed">
                 {copy.tenantDesc}
               </p>
-              <div className="inline-flex items-center gap-1 text-xs font-bold text-teal-800 pt-1">
+              <div className="inline-flex items-center gap-1 text-xs font-extrabold text-teal-800 pt-1">
                 {copy.continueTenant}{" "}
-                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
             </Link>
 
             <Link
               href="/login?role=owner"
-              className="group rounded-2xl bg-white text-stone-900 hover:-translate-y-0.5 hover:shadow-lg p-4 sm:p-5 transition-all space-y-2"
+              className="group rounded-2xl bg-white text-slate-900 hover:-translate-y-1 hover:shadow-2xl p-5 transition-all space-y-2.5 ring-1 ring-white/20"
             >
               <div className="flex items-center justify-between">
-                <span className="text-sm font-extrabold">{copy.owner}</span>
-                <Building2 className="w-4 h-4 text-teal-700" />
+                <span className="text-base font-extrabold">{copy.owner}</span>
+                <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-800 flex items-center justify-center group-hover:bg-emerald-900 group-hover:text-white transition">
+                  <Building2 className="w-4 h-4" />
+                </span>
               </div>
-              <p className="text-xs text-stone-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-relaxed">
                 {copy.ownerDesc}
               </p>
-              <div className="inline-flex items-center gap-1 text-xs font-bold text-teal-800 pt-1">
+              <div className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-800 pt-1">
                 {copy.continueOwner}{" "}
-                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
             </Link>
 
             <Link
               href="/login?role=tiffin"
-              className="group rounded-2xl bg-white text-stone-900 hover:-translate-y-0.5 hover:shadow-lg p-4 sm:p-5 transition-all space-y-2"
+              className="group rounded-2xl bg-white text-slate-900 hover:-translate-y-1 hover:shadow-2xl p-5 transition-all space-y-2.5 ring-1 ring-white/20"
             >
               <div className="flex items-center justify-between">
-                <span className="text-sm font-extrabold">{copy.tiffin}</span>
-                <UtensilsCrossed className="w-4 h-4 text-orange-600" />
+                <span className="text-base font-extrabold">{copy.tiffin}</span>
+                <span className="w-9 h-9 rounded-xl bg-orange-50 text-orange-700 flex items-center justify-center group-hover:bg-orange-600 group-hover:text-white transition">
+                  <UtensilsCrossed className="w-4 h-4" />
+                </span>
               </div>
-              <p className="text-xs text-stone-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-relaxed">
                 {copy.tiffinDesc}
               </p>
-              <div className="inline-flex items-center gap-1 text-xs font-bold text-orange-700 pt-1">
+              <div className="inline-flex items-center gap-1 text-xs font-extrabold text-orange-700 pt-1">
                 {copy.continueTiffin}{" "}
-                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
+                <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" />
               </div>
             </Link>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-white/15">
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-stone-950 font-extrabold text-xs sm:text-sm px-5 py-2.5 transition"
-            >
-              <LogIn className="w-4 h-4" />
-              {copy.signInBtn}
-            </Link>
+          <div className="relative flex flex-wrap items-center justify-between gap-3 pt-5 border-t border-white/15">
+            <div className="flex flex-wrap items-center gap-3">
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-300 hover:to-orange-300 text-slate-950 font-extrabold text-xs sm:text-sm px-5 py-2.5 shadow-lg shadow-amber-500/20 transition"
+              >
+                <LogIn className="w-4 h-4" />
+                {copy.signInBtn}
+              </Link>
+              <span className="text-[11px] font-semibold text-emerald-200/90">
+                0% Brokerage • Live Geo-Camera • Deposit Shield
+              </span>
+            </div>
             <Link
               href="/install"
               className="text-xs font-bold text-emerald-200 hover:text-white underline underline-offset-4"
@@ -1308,25 +1322,42 @@ export default function HomePage() {
   const previewVideoUrl = previewProp ? getPropertyVideoUrl(previewProp) : "";
 
   return (
-    <main className="max-w-6xl mx-auto px-4 py-6 sm:py-10 space-y-8">
-      <section className="rounded-3xl bg-gradient-to-br from-stone-950 via-teal-950 to-emerald-950 text-white p-6 sm:p-10 shadow-xl border border-white/10 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-2 max-w-2xl">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold bg-white/10 border border-white/15 px-3.5 py-1.5 rounded-full text-emerald-200">
+    <main className="max-w-6xl mx-auto px-4 py-5 sm:py-9 space-y-8">
+      <section className="relative overflow-hidden rounded-[2rem] bg-gradient-to-br from-slate-950 via-teal-950 to-emerald-950 text-white p-5 sm:p-10 shadow-2xl border border-white/10 space-y-6">
+        <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-emerald-400/15 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 -left-24 h-72 w-72 rounded-full bg-teal-400/15 blur-3xl" />
+
+        <div className="relative flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
+          <div className="space-y-2.5 max-w-2xl">
+            <div className="inline-flex items-center gap-2 text-xs font-extrabold bg-white/10 border border-white/15 px-3.5 py-1.5 rounded-full text-emerald-200">
               <Sparkles className="w-3.5 h-3.5 text-amber-300" />
               {copy.tenantSpace} • {sessionUser?.name || copy.member}
             </div>
             <h1 className="text-3xl sm:text-5xl font-black tracking-tight leading-[1.08]">
               {copy.tenantHeroTitle}
             </h1>
-            <p className="text-xs sm:text-sm text-stone-300 leading-relaxed">
+            <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
               {copy.tenantHeroDesc}
             </p>
+            <div className="flex flex-wrap items-center gap-2 pt-1 text-[11px] font-bold text-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 border border-emerald-300/20 px-2.5 py-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-300" />
+                0% Brokerage
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 border border-emerald-300/20 px-2.5 py-1">
+                <Video className="w-3.5 h-3.5 text-emerald-300" />
+                Live Geo-Camera
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/10 border border-emerald-300/20 px-2.5 py-1">
+                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+                Direct Verified Owners
+              </span>
+            </div>
           </div>
 
           <Link
             href="/login"
-            className="inline-flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold px-3.5 py-2 self-start transition"
+            className="inline-flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold px-3.5 py-2 self-start backdrop-blur-xs transition"
           >
             {copy.switchRoleProfile}
           </Link>
@@ -1334,25 +1365,25 @@ export default function HomePage() {
 
         <form
           onSubmit={runPropertySearch}
-          className="rounded-2xl bg-white text-stone-900 p-4 sm:p-5 shadow-lg space-y-4"
+          className="relative rounded-2xl bg-white/95 backdrop-blur-md text-slate-900 p-4 sm:p-6 shadow-2xl ring-1 ring-black/5 space-y-4"
         >
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-center">
             <div className="md:col-span-9 relative">
               <label
                 htmlFor="home-city-search"
-                className="block text-xs font-bold text-stone-700 mb-1"
+                className="block text-xs font-extrabold text-slate-700 mb-1.5"
               >
                 {copy.cityOrArea}
               </label>
               <div className="relative">
-                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <Search className="w-4 h-4 text-teal-800 absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="home-city-search"
                   type="text"
                   value={cityQuery}
                   onChange={(e) => setCityQuery(e.target.value)}
                   placeholder={copy.searchPlaceholder}
-                  className="w-full border border-stone-300 focus:border-teal-700 focus:outline-none rounded-xl pl-10 pr-4 py-2.5 text-sm text-stone-900"
+                  className="w-full bg-slate-50 focus:bg-white border border-slate-200 focus:border-teal-700 focus:ring-2 focus:ring-teal-700/15 focus:outline-none rounded-xl pl-10 pr-4 py-3 text-sm font-medium text-slate-900 transition"
                 />
               </div>
             </div>
@@ -1360,16 +1391,17 @@ export default function HomePage() {
             <div className="md:col-span-3 md:self-end">
               <button
                 type="submit"
-                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold text-sm py-2.5 px-4 transition cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-500 hover:to-amber-500 text-white font-extrabold text-sm py-3 px-5 shadow-md shadow-orange-600/20 transition cursor-pointer"
               >
+                <Search className="w-4 h-4" />
                 {copy.findRooms}
               </button>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-stone-100 text-xs">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bold text-stone-600">{copy.budget}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-slate-100 text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-extrabold text-slate-600 mr-1">{copy.budget}</span>
               {(
                 [
                   { id: "all", label: copy.all },
@@ -1385,10 +1417,10 @@ export default function HomePage() {
                     setBudgetTier(tier.id);
                     void runPropertySearch(undefined, { budget: tier.id });
                   }}
-                  className={`rounded-full px-3 py-1 font-bold transition cursor-pointer ${
+                  className={`rounded-full px-3.5 py-1.5 font-extrabold transition cursor-pointer ${
                     budgetTier === tier.id
-                      ? "bg-teal-900 text-white"
-                      : "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                      ? "bg-teal-900 text-white shadow-xs"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
                   }`}
                 >
                   {tier.label}
@@ -1396,13 +1428,13 @@ export default function HomePage() {
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex items-center gap-1.5 font-semibold text-stone-700 cursor-pointer">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <label className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-amber-50/80 px-3 py-1.5 font-bold text-amber-950 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={boostedOnly}
                   onChange={(e) => setBoostedOnly(e.target.checked)}
-                  className="rounded border-stone-300"
+                  className="rounded border-amber-400 text-amber-600"
                 />
                 {copy.spotlightOnly}
               </label>
@@ -1414,7 +1446,7 @@ export default function HomePage() {
                     prev === "verified" ? "rent_asc" : "verified"
                   )
                 }
-                className="rounded-xl border border-stone-300 bg-white hover:bg-stone-50 px-3 py-1.5 font-bold text-stone-700 cursor-pointer"
+                className="rounded-full border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3.5 py-1.5 font-extrabold text-slate-700 transition cursor-pointer"
               >
                 {sortOrder === "verified"
                   ? copy.verifiedFirst
