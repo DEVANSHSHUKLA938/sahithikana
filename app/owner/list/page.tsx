@@ -129,6 +129,7 @@ export default function OwnerListPage() {
   const [isRecording, setIsRecording] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [recordedPreviewUrl, setRecordedPreviewUrl] = useState<string | null>(null);
+  const [showGalleryFallback, setShowGalleryFallback] = useState(false);
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -201,6 +202,7 @@ export default function OwnerListPage() {
       typeof MediaRecorder === "undefined"
     ) {
       setVideoCaptureMode("gallery");
+      setShowGalleryFallback(true);
       setIsError(true);
       setStatus("In-app live camera is not supported on this browser. Please lock GPS and use the Gallery Fallback below.");
       return;
@@ -227,6 +229,7 @@ export default function OwnerListPage() {
       setStatus("Live Geo-Camera ready. Tap Start Recording and walk through the room.");
     } catch (err) {
       console.error("[OwnerListPage] Camera permission error:", err);
+      setShowGalleryFallback(true);
       setIsError(true);
       setStatus("Camera permission denied or unavailable. Allow camera access or use Gallery Fallback with GPS lock.");
     }
@@ -879,6 +882,22 @@ export default function OwnerListPage() {
             )}
           </div>
 
+          {!showGalleryFallback && !(videoFile && videoCaptureMode === "live_camera") && (
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  closeLiveCamera();
+                  setShowGalleryFallback(true);
+                }}
+                className="text-xs font-bold text-slate-600 underline hover:text-teal-900 cursor-pointer"
+              >
+                Camera not opening on my phone? Use Gallery Fallback
+              </button>
+            </div>
+          )}
+
+          {showGalleryFallback && (
           <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-4 space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <label className="block text-xs font-bold text-slate-800">
@@ -906,6 +925,7 @@ export default function OwnerListPage() {
               className="block w-full text-sm text-slate-900 font-medium file:mr-4 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-slate-700 file:text-white cursor-pointer"
             />
           </div>
+          )}
 
           {submitting && uploadProgress > 0 && (
             <div className="space-y-1">
