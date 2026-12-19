@@ -6,9 +6,10 @@
 
 html,
 body {
-  background-color: #f4f7f9;
+  background-color: #f8fafc;
   color: #0f172a;
   color-scheme: light;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
 }
 
 input,
@@ -22,4 +23,13 @@ input::placeholder,
 textarea::placeholder {
   color: #64748b !important;
   opacity: 1 !important;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

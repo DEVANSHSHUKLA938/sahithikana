@@ -1,15 +1,25 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { Check, ChevronDown, Globe, LogOut, ShieldCheck } from "lucide-react";
 import { useLang } from "@/components/LangContext";
-import { LanguageSwitcherBar } from "@/components/SahiThikanaControls";
 import BrandLogo from "@/components/BrandLogo";
 
 type SupportedLang = "en" | "hi" | "mr" | "bn" | "ta" | "te" | "kn";
 type VerifiedRole = "" | "tenant" | "owner" | "tiffin" | "admin";
+
+const LANG_OPTIONS: { code: SupportedLang; short: string; native: string }[] = [
+  { code: "en", short: "EN", native: "English" },
+  { code: "hi", short: "HI", native: "हिन्दी" },
+  { code: "mr", short: "MR", native: "मराठी" },
+  { code: "bn", short: "BN", native: "বাংলা" },
+  { code: "ta", short: "TA", native: "தமிழ்" },
+  { code: "te", short: "TE", native: "తెలుగు" },
+  { code: "kn", short: "KN", native: "ಕನ್ನಡ" },
+];
 
 interface NavCopy {
   home: string;
@@ -46,7 +56,7 @@ const NAV_COPY: Record<SupportedLang, NavCopy> = {
     depositShield: "Deposit Shield",
     admin: "Admin",
     rolePrefix: "Role",
-    switchRole: "Switch Role / Login",
+    switchRole: "Login / Role",
     exit: "Exit",
     modalTitle: "Verified Login & Account",
     modalDesc: "Continue to verified sign-in. Role permissions are enforced by the server session.",
@@ -72,7 +82,7 @@ const NAV_COPY: Record<SupportedLang, NavCopy> = {
     depositShield: "डिपॉज़िट सुरक्षा",
     admin: "एडमिन",
     rolePrefix: "रोल",
-    switchRole: "रोल / लॉगिन",
+    switchRole: "लॉगिन / रोल",
     exit: "बाहर निकलें",
     modalTitle: "सत्यापित लॉगिन और खाता",
     modalDesc: "सुरक्षित सेशन के लिए लॉगिन पेज खोलें। रोल बदलाव सर्वर से सत्यापित होता है।",
@@ -98,7 +108,7 @@ const NAV_COPY: Record<SupportedLang, NavCopy> = {
     depositShield: "डिपॉझिट सुरक्षा",
     admin: "अ‍ॅडमिन",
     rolePrefix: "भूमिका",
-    switchRole: "भूमिका / लॉगिन",
+    switchRole: "लॉगिन / भूमिका",
     exit: "बाहेर पडा",
     modalTitle: "सत्यापित लॉगिन आणि खाते",
     modalDesc: "सुरक्षित सेशनसाठी लॉगिन करा. भूमिका सर्व्हरवरून तपासली जाते.",
@@ -124,7 +134,7 @@ const NAV_COPY: Record<SupportedLang, NavCopy> = {
     depositShield: "ডিপোজিট সুরক্ষা",
     admin: "অ্যাডমিন",
     rolePrefix: "রোল",
-    switchRole: "রোল / লগইন",
+    switchRole: "লগইন / রোল",
     exit: "বের হন",
     modalTitle: "ভেরিফায়েড লগইন ও অ্যাকাউন্ট",
     modalDesc: "নিরাপদ সেশনের জন্য লগইন করুন। রোল সার্ভার থেকে যাচাই হয়।",
@@ -150,7 +160,7 @@ const NAV_COPY: Record<SupportedLang, NavCopy> = {
     depositShield: "டெபாசிட் பாதுகாப்பு",
     admin: "நிர்வாகம்",
     rolePrefix: "பங்கு",
-    switchRole: "பங்கு / உள்நுழைவு",
+    switchRole: "உள்நுழைவு / பங்கு",
     exit: "வெளியேறு",
     modalTitle: "சரிபார்க்கப்பட்ட உள்நுழைவு",
     modalDesc: "பாதுகாப்பான அமர்விற்கு உள்நுழையவும். பங்கு சர்வரால் சரிபார்க்கப்படும்.",
@@ -176,7 +186,7 @@ const NAV_COPY: Record<SupportedLang, NavCopy> = {
     depositShield: "డిపాజిట్ రక్షణ",
     admin: "అడ్మిన్",
     rolePrefix: "పాత్ర",
-    switchRole: "పాత్ర / లాగిన్",
+    switchRole: "లాగిన్ / పాత్ర",
     exit: "నిష్క్రమించు",
     modalTitle: "ధృవీకరించబడిన లాగిన్ & ఖాతా",
     modalDesc: "సురక్షిత సెషన్ కోసం లాగిన్ అవ్వండి. పాత్ర సర్వర్ ద్వారా ధృవీకరించబడుతుంది.",
@@ -202,7 +212,7 @@ const NAV_COPY: Record<SupportedLang, NavCopy> = {
     depositShield: "ಠೇವಣಿ ಸುರಕ್ಷತೆ",
     admin: "ಅಡ್ಮಿನ್",
     rolePrefix: "ಪಾತ್ರ",
-    switchRole: "ಪಾತ್ರ / ಲಾಗಿನ್",
+    switchRole: "ಲಾಗಿನ್ / ಪಾತ್ರ",
     exit: "ಹೊರಬನ್ನಿ",
     modalTitle: "ದೃಢೀಕೃತ ಲಾಗಿನ್ ಮತ್ತು ಖಾತೆ",
     modalDesc: "ಸುರಕ್ಷಿತ ಸೆಷನ್‌ಗಾಗಿ ಲಾಗಿನ್ ಮಾಡಿ. ಪಾತ್ರವನ್ನು ಸರ್ವರ್ ಪರಿಶೀಲಿಸುತ್ತದೆ.",
@@ -280,7 +290,9 @@ function NavbarInner() {
   const [userName, setUserName] = useState<string>("");
   const [mounted, setMounted] = useState<boolean>(false);
   const [modalOpen, setModalOpen] = useState<boolean>(false);
+  const [langMenuOpen, setLangMenuOpen] = useState<boolean>(false);
   const [signingOut, setSigningOut] = useState<boolean>(false);
+  const langMenuRef = useRef<HTMLDivElement | null>(null);
 
   const navItems = [
     { href: "/", label: copy.home },
@@ -322,6 +334,20 @@ function NavbarInner() {
     };
   }, [syncSession]);
 
+  useEffect(() => {
+    if (!langMenuOpen) return;
+    const handleOutsideClick = (e: MouseEvent) => {
+      if (
+        langMenuRef.current &&
+        !langMenuRef.current.contains(e.target as Node)
+      ) {
+        setLangMenuOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleOutsideClick);
+    return () => document.removeEventListener("mousedown", handleOutsideClick);
+  }, [langMenuOpen]);
+
   const handleOpenLoginWithRole = (selectedRole: "tenant" | "owner" | "tiffin") => {
     setModalOpen(false);
     router.push(`/login?role=${selectedRole}`);
@@ -355,9 +381,12 @@ function NavbarInner() {
     if (typeof ctx?.setLang === "function") {
       (ctx.setLang as (code: string) => void)(nextLang);
     }
+    setLangMenuOpen(false);
   };
 
   const tagline = getDictValue(dict, "tagline");
+  const activeLangMeta =
+    LANG_OPTIONS.find((item) => item.code === currentLang) || LANG_OPTIONS[0];
   const roleButtonText = role
     ? `${copy.rolePrefix}: ${role.toUpperCase()}`
     : copy.switchRole;
@@ -383,21 +412,22 @@ function NavbarInner() {
           style={{
             margin: "0 auto",
             width: "100%",
-            maxWidth: "448px",
+            maxWidth: "460px",
           }}
-          className="rounded-2xl border-2 border-orange-300 bg-white p-5 sm:p-6 shadow-2xl"
+          className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl"
         >
           <div className="flex items-start justify-between gap-3">
             <div>
-              <span className="inline-block rounded-full bg-orange-100 px-2.5 py-0.5 text-xs font-bold text-orange-700">
+              <span className="inline-flex items-center gap-1 rounded-full bg-teal-50 border border-teal-200 px-2.5 py-0.5 text-[11px] font-extrabold text-teal-900">
+                <ShieldCheck className="w-3.5 h-3.5" />
                 SahiThikana Access
               </span>
-              <h2 className="mt-1.5 text-lg font-bold text-slate-900">
+              <h2 className="mt-2 text-lg font-extrabold text-slate-900">
                 {copy.modalTitle}
               </h2>
               <p className="mt-1 text-xs text-slate-600">{copy.modalDesc}</p>
               {userName && role && (
-                <p className="mt-1.5 text-xs font-semibold text-teal-800">
+                <p className="mt-1.5 text-xs font-bold text-teal-800">
                   {copy.activeSession}: {userName} ({role.toUpperCase()})
                 </p>
               )}
@@ -405,7 +435,7 @@ function NavbarInner() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="shrink-0 rounded-md px-2 py-1 text-sm font-semibold text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
+              className="shrink-0 rounded-xl px-2.5 py-1 text-sm font-bold text-slate-500 hover:bg-slate-100 hover:text-slate-800 cursor-pointer"
             >
               ✕
             </button>
@@ -415,14 +445,14 @@ function NavbarInner() {
             <button
               type="button"
               onClick={() => handleOpenLoginWithRole("tenant")}
-              className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+              className={`rounded-2xl border p-3.5 text-left transition cursor-pointer ${
                 role === "tenant"
-                  ? "border-orange-500 bg-orange-50 text-orange-900"
-                  : "border-slate-200 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50/50"
+                  ? "border-teal-700 bg-teal-50 text-teal-950 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-800 hover:border-teal-400 hover:bg-teal-50/40"
               }`}
             >
-              <div className="text-sm font-bold">{copy.tenantTitle}</div>
-              <div className="mt-0.5 text-[11px] text-slate-600">
+              <div className="text-sm font-extrabold">{copy.tenantTitle}</div>
+              <div className="mt-1 text-[11px] text-slate-600 leading-snug">
                 {copy.tenantDesc}
               </div>
             </button>
@@ -430,14 +460,14 @@ function NavbarInner() {
             <button
               type="button"
               onClick={() => handleOpenLoginWithRole("owner")}
-              className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+              className={`rounded-2xl border p-3.5 text-left transition cursor-pointer ${
                 role === "owner"
-                  ? "border-orange-500 bg-orange-50 text-orange-900"
-                  : "border-slate-200 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50/50"
+                  ? "border-teal-700 bg-teal-50 text-teal-950 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-800 hover:border-teal-400 hover:bg-teal-50/40"
               }`}
             >
-              <div className="text-sm font-bold">{copy.ownerTitle}</div>
-              <div className="mt-0.5 text-[11px] text-slate-600">
+              <div className="text-sm font-extrabold">{copy.ownerTitle}</div>
+              <div className="mt-1 text-[11px] text-slate-600 leading-snug">
                 {copy.ownerDesc}
               </div>
             </button>
@@ -445,22 +475,22 @@ function NavbarInner() {
             <button
               type="button"
               onClick={() => handleOpenLoginWithRole("tiffin")}
-              className={`rounded-xl border p-3 text-left transition cursor-pointer ${
+              className={`rounded-2xl border p-3.5 text-left transition cursor-pointer ${
                 role === "tiffin"
-                  ? "border-orange-500 bg-orange-50 text-orange-900"
-                  : "border-slate-200 bg-white text-slate-800 hover:border-orange-300 hover:bg-orange-50/50"
+                  ? "border-teal-700 bg-teal-50 text-teal-950 shadow-xs"
+                  : "border-slate-200 bg-white text-slate-800 hover:border-teal-400 hover:bg-teal-50/40"
               }`}
             >
-              <div className="text-sm font-bold">{copy.tiffinTitle}</div>
-              <div className="mt-0.5 text-[11px] text-slate-600">
+              <div className="text-sm font-extrabold">{copy.tiffinTitle}</div>
+              <div className="mt-1 text-[11px] text-slate-600 leading-snug">
                 {copy.tiffinDesc}
               </div>
             </button>
           </div>
 
-          <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+          <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-              <div className="text-xs font-bold text-orange-950">
+              <div className="text-xs font-extrabold text-amber-950">
                 {copy.adminTitle}
               </div>
               <div className="text-[11px] text-slate-600">{copy.adminDesc}</div>
@@ -468,7 +498,7 @@ function NavbarInner() {
             <button
               type="button"
               onClick={handleOpenAdmin}
-              className="shrink-0 rounded-lg bg-orange-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-orange-700 cursor-pointer"
+              className="shrink-0 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-white hover:bg-slate-800 cursor-pointer"
             >
               {copy.openAdmin}
             </button>
@@ -482,7 +512,7 @@ function NavbarInner() {
                 onClick={() => {
                   void handleSignOut();
                 }}
-                className="text-xs font-semibold text-red-600 hover:underline cursor-pointer"
+                className="text-xs font-bold text-red-600 hover:underline cursor-pointer"
               >
                 {signingOut ? copy.signingOut : copy.signOutBtn}
               </button>
@@ -490,7 +520,7 @@ function NavbarInner() {
               <Link
                 href="/login"
                 onClick={() => setModalOpen(false)}
-                className="text-xs font-semibold text-teal-800 hover:underline"
+                className="text-xs font-bold text-teal-800 hover:underline"
               >
                 {copy.fullLogin}
               </Link>
@@ -499,7 +529,7 @@ function NavbarInner() {
             <button
               type="button"
               onClick={() => setModalOpen(false)}
-              className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+              className="rounded-xl bg-slate-100 px-3.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-slate-200 cursor-pointer"
             >
               {copy.close}
             </button>
@@ -510,13 +540,13 @@ function NavbarInner() {
 
   return (
     <>
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-5">
-          <Link href="/" className="flex items-center">
+      <div className="mx-auto max-w-7xl px-4">
+        <div className="flex items-center justify-between gap-2 py-2.5">
+          <Link href="/" className="flex items-center shrink-0">
             <BrandLogo subtitle={tagline} />
           </Link>
 
-          <nav className="flex flex-wrap items-center gap-2 text-sm font-medium">
+          <nav className="hidden lg:flex items-center gap-1 rounded-2xl bg-slate-100/90 p-1 border border-slate-200/80">
             {navItems.map((item) => {
               const isActive =
                 item.href === "/"
@@ -528,8 +558,8 @@ function NavbarInner() {
                   href={item.href}
                   className={
                     isActive
-                      ? "rounded-md bg-orange-600 px-2.5 py-1 text-white"
-                      : "rounded-md px-2.5 py-1 text-slate-700 hover:bg-orange-50 hover:text-orange-700"
+                      ? "rounded-xl bg-teal-900 px-3.5 py-1.5 text-xs font-extrabold text-white shadow-xs transition"
+                      : "rounded-xl px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-white hover:text-teal-900 transition"
                   }
                 >
                   {item.label}
@@ -537,38 +567,99 @@ function NavbarInner() {
               );
             })}
           </nav>
-        </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <LanguageSwitcherBar
-            value={currentLang}
-            onChange={handleLanguageChange}
-          />
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <div className="relative" ref={langMenuRef}>
+              <button
+                type="button"
+                onClick={() => setLangMenuOpen((prev) => !prev)}
+                aria-label="Select language"
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 px-2.5 py-1.5 text-xs font-extrabold text-slate-800 transition cursor-pointer"
+              >
+                <Globe className="w-3.5 h-3.5 text-teal-800" />
+                <span>{activeLangMeta.short}</span>
+                <ChevronDown className="w-3 h-3 text-slate-500" />
+              </button>
 
-          <button
-            type="button"
-            onClick={() => {
-              void syncSession();
-              setModalOpen(true);
-            }}
-            className="rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-orange-600 cursor-pointer"
-          >
-            {roleButtonText}
-          </button>
+              {langMenuOpen && (
+                <div className="absolute right-0 mt-1.5 w-40 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xl z-50">
+                  {LANG_OPTIONS.map((opt) => {
+                    const selected = opt.code === currentLang;
+                    return (
+                      <button
+                        key={opt.code}
+                        type="button"
+                        onClick={() => handleLanguageChange(opt.code)}
+                        className={`w-full flex items-center justify-between rounded-xl px-2.5 py-1.5 text-xs font-bold transition cursor-pointer ${
+                          selected
+                            ? "bg-teal-50 text-teal-950"
+                            : "text-slate-700 hover:bg-slate-50"
+                        }`}
+                      >
+                        <span>{opt.native}</span>
+                        {selected ? (
+                          <Check className="w-3.5 h-3.5 text-teal-700" />
+                        ) : (
+                          <span className="text-[10px] text-slate-400">
+                            {opt.short}
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
-          {role && (
             <button
               type="button"
-              disabled={signingOut}
               onClick={() => {
-                void handleSignOut();
+                void syncSession();
+                setModalOpen(true);
               }}
-              className="rounded-lg border border-orange-200 bg-orange-50 px-2.5 py-1 text-xs font-semibold text-orange-800 hover:bg-orange-100 cursor-pointer"
+              className="rounded-xl bg-gradient-to-r from-orange-500 to-amber-600 hover:from-orange-600 hover:to-amber-700 px-3 py-1.5 text-xs font-extrabold text-white shadow-xs transition cursor-pointer whitespace-nowrap"
             >
-              {copy.exit}
+              {roleButtonText}
             </button>
-          )}
+
+            {role && (
+              <button
+                type="button"
+                disabled={signingOut}
+                onClick={() => {
+                  void handleSignOut();
+                }}
+                title={copy.exit}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white hover:bg-red-50 hover:border-red-200 hover:text-red-700 px-2.5 py-1.5 text-xs font-bold text-slate-700 transition cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">{copy.exit}</span>
+              </button>
+            )}
+          </div>
         </div>
+
+        <nav className="flex lg:hidden items-center gap-1.5 overflow-x-auto no-scrollbar pb-2.5 pt-1 border-t border-slate-100">
+          {navItems.map((item) => {
+            const isActive =
+              item.href === "/"
+                ? pathname === "/"
+                : Boolean(pathname?.startsWith(item.href));
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={
+                  isActive
+                    ? "shrink-0 rounded-full bg-teal-900 px-3.5 py-1 text-xs font-extrabold text-white shadow-xs"
+                    : "shrink-0 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                }
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
       </div>
 
       {mounted && modalNode ? createPortal(modalNode, document.body) : null}
@@ -578,11 +669,11 @@ function NavbarInner() {
 
 export default function Navbar() {
   return (
-    <header className="sticky top-0 z-40 w-full border-b border-orange-200 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-40 w-full border-b border-slate-200/80 bg-white/90 backdrop-blur-md shadow-xs">
       <Suspense
         fallback={
           <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-            <span className="text-lg font-bold tracking-tight text-orange-600">
+            <span className="text-lg font-extrabold tracking-tight text-teal-900">
               SahiThikana
             </span>
           </div>
