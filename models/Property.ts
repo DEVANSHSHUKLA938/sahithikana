@@ -18,6 +18,11 @@ export interface IProperty {
   phone?: string;
   videoUrl?: string;
   videoPublicId?: string;
+  geoLocation?: {
+    lat: number;
+    lng: number;
+    capturedAt?: string;
+  };
   amenities?: string[];
   genderPreference?: string;
   furnishing?: string;
@@ -46,6 +51,14 @@ const PropertySchema = new Schema<IProperty>(
     phone: { type: String, trim: true, default: "" },
     videoUrl: { type: String, trim: true, default: "" },
     videoPublicId: { type: String, trim: true, default: "" },
+    geoLocation: {
+      type: {
+        lat: { type: Number, required: true },
+        lng: { type: Number, required: true },
+        capturedAt: { type: String, trim: true },
+      },
+      default: undefined,
+    },
     amenities: { type: [String], default: [] },
     genderPreference: { type: String, trim: true, default: "any" },
     furnishing: { type: String, trim: true, default: "unfurnished" },
