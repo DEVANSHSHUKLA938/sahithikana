@@ -296,6 +296,63 @@ export default function AdminControlPage() {
     }
   }
 
+  async function handleTogglePropertyVerified(
+    id: string,
+    title: string,
+    nextVerified: boolean
+  ) {
+    if (!id) return;
+    setBusyId(id);
+    setErrorMsg("");
+    setNotice("");
+    try {
+      const key = (
+        activeAdminKey ||
+        (typeof window !== "undefined"
+          ? window.sessionStorage.getItem(ADMIN_KEY_STORAGE) || ""
+          : "")
+      ).trim();
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (key) {
+        headers["x-admin-key"] = key;
+      }
+
+      const res = await fetch("/api/admin", {
+        method: "PATCH",
+        credentials: "include",
+        headers,
+        body: JSON.stringify({
+          propertyId: id,
+          isVerified: nextVerified,
+        }),
+      });
+
+      const payload = (await res.json().catch(() => ({}))) as {
+        error?: string;
+      };
+
+      if (!res.ok) {
+        setErrorMsg(
+          payload.error || `Could not update room verification (${res.status}).`
+        );
+        return;
+      }
+
+      setNotice(
+        `${title} marked as ${nextVerified ? "Verified" : "Unverified"}.`
+      );
+      await refresh(key);
+    } catch (err) {
+      console.error("[AdminControlPage] Property verification update failed:", err);
+      setErrorMsg("Network error while updating room verification.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function handleDelete(
     type: "property" | "tiffin",
     id: string,
@@ -624,17 +681,38 @@ export default function AdminControlPage() {
                   const rent = Number(p.rent ?? 0);
                   const ownerName = String(p.ownerName ?? "Owner");
                   const isBoosted = Boolean(p.isBoosted);
+                  const isVerified = Boolean(p.isVerified);
+                  const videoCaptureMode = String(p.videoCaptureMode ?? "");
+                  const videoUrl = String(p.videoUrl ?? "");
 
                   return (
                     <div
                       key={id || title}
-                      className="border border-slate-200 rounded-xl p-3 flex items-center justify-between gap-2 text-xs"
+                      className="border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-xs"
                     >
-                      <div>
-                        <div className="font-bold text-slate-900">
-                          {title}{" "}
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5 font-bold text-slate-900">
+                          <span>{title}</span>
+                          {videoCaptureMode === "live_camera" ? (
+                            <span className="inline-block bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
+                              Live Geo-Camera
+                            </span>
+                          ) : videoCaptureMode === "gallery" ? (
+                            <span className="inline-block bg-orange-100 text-orange-800 px-2 py-0.5 rounded-full text-[10px] font-extrabold">
+                              Gallery Fallback
+                            </span>
+                          ) : null}
+                          <span
+                            className={
+                              isVerified
+                                ? "inline-block bg-teal-100 text-teal-900 px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                                : "inline-block bg-slate-200 text-slate-700 px-2 py-0.5 rounded-full text-[10px] font-extrabold"
+                            }
+                          >
+                            {isVerified ? "Verified" : "Pending Review"}
+                          </span>
                           {isBoosted ? (
-                            <span className="ml-1 inline-block bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-[10px] font-bold">
+                            <span className="inline-block bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full text-[10px] font-bold">
                               Spotlight
                             </span>
                           ) : null}
@@ -642,9 +720,36 @@ export default function AdminControlPage() {
                         <div className="text-slate-600">
                           {city} • ₹{rent.toLocaleString("en-IN")}/mo • Owner:{" "}
                           {ownerName}
+                          {videoUrl ? (
+                            <>
+                              {" "}•{" "}
+                              <a
+                                href={videoUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-bold text-teal-800 underline hover:text-teal-950"
+                              >
+                                Watch Video
+                              </a>
+                            </>
+                          ) : null}
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          disabled={!id || busyId === id}
+                          onClick={() =>
+                            void handleTogglePropertyVerified(id, title, !isVerified)
+                          }
+                          className={
+                            isVerified
+                              ? "bg-emerald-100 hover:bg-emerald-200 disabled:opacity-50 text-emerald-900 font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                              : "bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white font-bold px-3 py-1.5 rounded-lg cursor-pointer"
+                          }
+                        >
+                          {isVerified ? "Verified ✓" : "Approve Room"}
+                        </button>
                         <button
                           type="button"
                           disabled={!id || busyId === id}

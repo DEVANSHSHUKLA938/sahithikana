@@ -165,16 +165,23 @@ export async function PATCH(req: Request) {
           { status: 400 }
         );
       }
-      if (typeof body.isBoosted !== "boolean") {
+      const propertyUpdates: Record<string, boolean> = {};
+      if (typeof body.isBoosted === "boolean") {
+        propertyUpdates.isBoosted = body.isBoosted;
+      }
+      if (typeof body.isVerified === "boolean") {
+        propertyUpdates.isVerified = body.isVerified;
+      }
+      if (Object.keys(propertyUpdates).length === 0) {
         return NextResponse.json(
-          { error: "isBoosted boolean is required." },
+          { error: "isBoosted or isVerified boolean is required." },
           { status: 400 }
         );
       }
       await connectDB();
       const updatedProperty = await Property.findByIdAndUpdate(
         propertyId,
-        { $set: { isBoosted: body.isBoosted } },
+        { $set: propertyUpdates },
         { new: true }
       ).lean();
       if (!updatedProperty) {
