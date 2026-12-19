@@ -19,7 +19,7 @@ export async function GET(
 
     await connectDB();
 
-    const property = await Property.findById(id).lean();
+    const property = await Property.findById(id).select("-ownerPhone -phone").lean();
     if (!property) {
       return NextResponse.json(
         { error: "Property not found." },

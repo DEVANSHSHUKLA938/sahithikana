@@ -185,6 +185,7 @@ if (budget === "local") {
         : { isBoosted: -1, isVerified: -1, createdAt: -1 };
 
     const properties = await Property.find(query)
+      .select("-ownerPhone -phone")
       .sort(sortSpec)
       .limit(limit)
       .lean();
