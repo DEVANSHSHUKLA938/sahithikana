@@ -1472,7 +1472,9 @@ export default function HomePage() {
                         )}
                       </div>
                       <h3 className="text-base font-extrabold text-stone-900">
-                        {prop.title || copy.tenantRoomFallback}
+                        <Link href={`/property/${prop._id}`} className="hover:text-teal-800 transition">
+                          {prop.title || copy.tenantRoomFallback}
+                        </Link>
                       </h3>
                       <p className="text-xs text-stone-600">
                         {[prop.locality, prop.city].filter(Boolean).join(", ") ||
@@ -1495,6 +1497,12 @@ export default function HomePage() {
                           ? copy.watchWalkthrough
                           : copy.photosOnly}
                       </button>
+                      <Link
+                        href={`/property/${prop._id}`}
+                        className="inline-flex items-center gap-1 text-xs font-bold px-3 py-1.5 rounded-lg border border-stone-300 bg-white text-stone-900 hover:bg-stone-50 transition"
+                      >
+                        View Details
+                      </Link>
                     </div>
                   </div>
                 );
