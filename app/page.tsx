@@ -52,6 +52,7 @@ interface PropertyItem {
   videoUrl?: string;
   walkthroughUrl?: string;
   videoVerified?: boolean;
+  videoCaptureMode?: "live_camera" | "gallery" | string;
 }
 
 type BudgetTier = "all" | "local" | "plus" | "select";
@@ -858,6 +859,12 @@ function getPropertyVideoUrl(prop: PropertyItem): string {
 }
 
 function isLiveVideoVerified(prop: PropertyItem): boolean {
+  if (prop.videoCaptureMode === "live_camera") {
+    return true;
+  }
+  if (prop.videoCaptureMode === "gallery") {
+    return false;
+  }
   return Boolean(
     prop.videoVerified || getPropertyVideoUrl(prop) || prop.isVerified
   );
@@ -1469,7 +1476,9 @@ export default function HomePage() {
                           {videoVerified && (
                             <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-900 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-full">
                               <Video className="w-3 h-3" />
-                              {copy.liveVideoVerified}
+                              {prop.videoCaptureMode === "live_camera"
+                                ? "Live Geo-Camera"
+                                : copy.liveVideoVerified}
                             </span>
                           )}
                         </div>
