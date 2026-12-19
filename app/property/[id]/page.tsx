@@ -49,10 +49,13 @@ electricityRatePerUnit?: number;
 coolerAcCharge?: number;
 waterCharge?: number;
 maintenanceCharge?: number;
+tiffinAvailable?: boolean;
+tiffinMonthlyCost?: number;
 ownerName?: string;
 ownerPhone?: string;
 phone?: string;
 videoUrl?: string;
+videoCaptureMode?: "live_camera" | "gallery";
 isVerified?: boolean;
 } | null>();
 
@@ -197,7 +200,31 @@ return (
 
     {doc.videoUrl && (
       <div className="mt-6">
-        <h2 className="mb-2 text-sm font-semibold text-slate-800">Verified Room Video</h2>
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-slate-800">
+            {doc.videoCaptureMode === "live_camera"
+              ? "Live Geo-Tagged Room Walkthrough"
+              : doc.videoCaptureMode === "gallery"
+              ? "Owner Uploaded Room Video"
+              : "Room Video Walkthrough"}
+          </h2>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {doc.videoCaptureMode === "live_camera" ? (
+              <span className="rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                Live Geo-Camera Verified
+              </span>
+            ) : doc.videoCaptureMode === "gallery" ? (
+              <span className="rounded-full border border-amber-300 bg-amber-50 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                Owner Uploaded Video
+              </span>
+            ) : null}
+            {doc.isVerified === false && (
+              <span className="rounded-full border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                Pending Admin Review
+              </span>
+            )}
+          </div>
+        </div>
         <video
           src={doc.videoUrl}
           controls
@@ -205,6 +232,29 @@ return (
         />
       </div>
     )}
+
+    <div className="mt-6 rounded-xl border border-teal-200 bg-teal-50/60 p-4">
+      <p className="text-xs font-bold uppercase tracking-wide text-teal-900">
+        Student Monthly Budget &amp; Food Tools
+      </p>
+      <p className="mt-0.5 text-xs text-slate-600">
+        Check total monthly expense with this room&apos;s exact rent and electricity rate, or explore nearby tiffin services.
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2.5">
+        <Link
+          href={`/calculator?rent=${Number(doc.rent || 0)}&rate=${Number(doc.electricityRatePerUnit ?? 8)}&cooler=${Number(doc.coolerAcCharge || 0)}&tiffin=${doc.tiffinAvailable ? Number(doc.tiffinMonthlyCost || 2500) : 2500}`}
+          className="inline-flex items-center rounded-lg bg-teal-800 px-4 py-2 text-xs font-bold text-white hover:bg-teal-900"
+        >
+          Calculate Total Monthly Cost
+        </Link>
+        <Link
+          href={`/tiffin${doc.city ? `?city=${encodeURIComponent(doc.city)}` : ""}`}
+          className="inline-flex items-center rounded-lg border border-teal-300 bg-white px-4 py-2 text-xs font-bold text-teal-900 hover:bg-teal-50"
+        >
+          Nearby Tiffin Services
+        </Link>
+      </div>
+    </div>
 
     {contactNumber && (
       <div className="mt-6 flex flex-wrap gap-3">

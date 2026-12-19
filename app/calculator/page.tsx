@@ -1,5 +1,5 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useLang } from "@/components/LangContext";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 
@@ -11,6 +11,19 @@ export default function StandaloneCalculatorPage() {
   const [coolerAc, setCoolerAc] = useState(0);
   const [tiffin, setTiffin] = useState(2500);
   const [parentPhone, setParentPhone] = useState("");
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const sp = new URLSearchParams(window.location.search);
+    const qRent = Number(sp.get("rent"));
+    const qRate = Number(sp.get("rate"));
+    const qCooler = Number(sp.get("cooler"));
+    const qTiffin = Number(sp.get("tiffin"));
+    if (Number.isFinite(qRent) && qRent > 0) setRent(qRent);
+    if (Number.isFinite(qRate) && qRate >= 0 && sp.has("rate")) setRatePerUnit(qRate);
+    if (Number.isFinite(qCooler) && qCooler >= 0 && sp.has("cooler")) setCoolerAc(qCooler);
+    if (Number.isFinite(qTiffin) && qTiffin >= 0 && sp.has("tiffin")) setTiffin(qTiffin);
+  }, []);
 
   const electricityBill = units * ratePerUnit;
   const totalMonthly = rent + electricityBill + coolerAc + tiffin;
